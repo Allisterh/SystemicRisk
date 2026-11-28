@@ -1,8 +1,8 @@
 %% VERSION CHECK
 
-if (verLessThan('MATLAB','23.2'))
-    error('SystemicRisk:UnsupportedMATLABVersion','The minimum required MATLAB version is R2023b.');
-end
+%if (verLessThan('MATLAB','23.2'))
+%    error('SystemicRisk:UnsupportedMATLABVersion','The minimum required MATLAB version is R2023b.');
+%end
 
 %% CLEANUP
 

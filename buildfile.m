@@ -1,8 +1,8 @@
 function plan = buildfile()
 
-    if (verLessThan('MATLAB','23.2'))
-        error('SystemicRisk:UnsupportedVersion','The minimum required MATLAB version is R2023b.');
-    end
+    %if (verLessThan('MATLAB','23.2'))
+    %    error('SystemicRisk:UnsupportedVersion','The minimum required MATLAB version is R2023b.');
+    %end
 
     plan = buildplan(localfunctions);
     plan("check") = matlab.buildtool.tasks.CodeIssuesTask(["Core" "Functions" "Tests" "analyze.m" "initialize.m" "run.m" "buildfile.m"]);
