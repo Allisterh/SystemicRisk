@@ -1,0 +1,63 @@
+function tests = test_component_workflow()
+
+    tests = functiontests(localfunctions);
+
+end
+
+function setupOnce(test_case)
+
+    root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+    test_case.TestData.Root = root;
+    test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root,"Core","Metrics")));
+    test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root,"Core","Utilities")));
+
+end
+
+function test_component_window(test_case)
+
+    % Use a complete 252-observation window from the tracked example dataset.
+    root = test_case.TestData.Root;
+    dataset = load(fullfile(root,"Datasets","Example_Small_1.mat"),'ds');
+    ds = dataset.ds;
+    assertTrue(test_case,logical(ds.SupportsComponent));
+
+    r = ds.Returns(1:252,:);
+    assertTrue(test_case,all(isfinite(r),'all'));
+    rp = mean(r,2);
+
+    % The legacy component_metrics randomly perturbs zero returns.
+    original_rng = rng();
+    test_case.addTeardown(@rng,original_rng);
+    rng(0,'twister');
+
+    [ar,cs,ti] = component_metrics(r,0.2);
+    [coefficients,scores,explained] = pca_shorthand(r,true);
+    [var_np,var_gpd,var_gev,var_sged] = catfin(rp,1-0.99,0.98,0.05);
+
+    verifyTrue(test_case,isfinite(ar) && ar >= 0 && ar <= 1);
+    verifyTrue(test_case,isfinite(cs) && cs >= 0);
+    verifyTrue(test_case,isfinite(ti) && ti >= 0);
+    verifySize(test_case,coefficients,[ds.N ds.N]);
+    verifySize(test_case,scores,[252 ds.N]);
+    verifyEqual(test_case,sum(explained),100,AbsTol=1e-8);
+
+    % Independent reference for the exponentially weighted empirical quantile.
+    verifyEqual(test_case,var_np,-0.015478321395713767,AbsTol=1e-12);
+    verifyTrue(test_case,isfinite(var_gpd) && var_gpd <= 0);
+    verifyTrue(test_case,isfinite(var_gev) && var_gev <= 0);
+    % The existing SGED implementation explicitly permits estimation failure.
+    verifyTrue(test_case,isnan(var_sged) || (isfinite(var_sged) && var_sged <= 0));
+
+end
+
+function test_component_template(test_case)
+
+    root = test_case.TestData.Root;
+    template = fullfile(root,"Templates","TemplateComponent.xlsx");
+    assertTrue(test_case,isfile(template));
+
+    sheets = sheetnames(template);
+    required = ["CATFIN VaRs" "Indicators" "PCA Overall Explained" "PCA Overall Coefficients" "PCA Overall Scores"];
+    verifyTrue(test_case,all(ismember(required,sheets)));
+
+end

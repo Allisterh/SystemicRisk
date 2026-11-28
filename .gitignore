@@ -12,6 +12,7 @@ Thumbs.db
 ~$*
 
 # MATLAB - Folders
+/.buildtool/
 codegen/
 helpsearch*/
 octave-workspace
@@ -38,6 +39,9 @@ slprj/
 *.mdl.r*
 *.slx.r*
 matlab_crash_dump.*
+
+# Local - Build
+/Build/
 
 # Local - Datasets
 /Datasets/*.mat

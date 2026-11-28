@@ -1,0 +1,42 @@
+name: Continuous Integration
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  continuous_integration:
+    name: Continuous Integration
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Repository Checkout
+        uses: actions/checkout@v7
+      - name: MATLAB Setup
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2023b
+          products: Statistics_and_Machine_Learning_Toolbox Optimization_Toolbox
+      - name: Tests & Coverage
+        uses: matlab-actions/run-build@v3
+        with:
+          tasks: check coverage
+          build-options: -continueOnFailure
+      - name: Coverage Artifact Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matlab-r2023b
+          path: |
+            build/test-results.xml
+            build/coverage.xml
+          if-no-files-found: warn
