@@ -81,14 +81,14 @@ end
 
 paths_base = {
     path_base
-    fullfile(path_base,'Functions','Metrics')
-    fullfile(path_base,'Functions','Models')
+    fullfile(path_base,'Core','Metrics')
+    fullfile(path_base,'Core','Models')
+    fullfile(path_base,'Core','Utilities')
+    fullfile(path_base,'Functions','Data')
+    fullfile(path_base,'Functions','Dataset')
+    fullfile(path_base,'Functions','Measures')
+    fullfile(path_base,'Functions','Plotting')
     fullfile(path_base,'Functions','Utilities')
-    fullfile(path_base,'Scripts','Data')
-    fullfile(path_base,'Scripts','Dataset')
-    fullfile(path_base,'Scripts','Measures')
-    fullfile(path_base,'Scripts','Plotting')
-    fullfile(path_base,'Scripts','Utilities')
 };
 
 addpath(paths_base{:});
