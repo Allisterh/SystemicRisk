@@ -1,7 +1,7 @@
 %% VERSION CHECK
 
-if (verLessThan('MATLAB','8.4'))
-    error('The minimum required Matlab version is R2014b.');
+if (verLessThan('MATLAB','23.2'))
+    error('SystemicRisk:UnsupportedMATLABVersion','The minimum required MATLAB version is R2023b.');
 end
 
 %% CLEANUP
@@ -79,19 +79,19 @@ if (~strcmpi(path_base(end),filesep()))
     path_base = [path_base filesep()];
 end
 
-paths_base = genpath(path_base);
-paths_base = strsplit(paths_base,';');
+paths_base = {
+    path_base
+    fullfile(path_base,'Functions','Metrics')
+    fullfile(path_base,'Functions','Models')
+    fullfile(path_base,'Functions','Utilities')
+    fullfile(path_base,'Scripts','Data')
+    fullfile(path_base,'Scripts','Dataset')
+    fullfile(path_base,'Scripts','Measures')
+    fullfile(path_base,'Scripts','Plotting')
+    fullfile(path_base,'Scripts','Utilities')
+};
 
-for i = numel(paths_base):-1:1
-    path_current = paths_base{i};
-
-    if (~strcmp(path_current,path_base) && isempty(regexpi(path_current,[filesep() 'Scripts'],'once')))
-        paths_base(i) = [];
-    end
-end
-
-paths_base = [strjoin(paths_base,';') ';'];
-addpath(paths_base);
+addpath(paths_base{:});
 
 %% ENVIRONMENT VARIABLES
 
