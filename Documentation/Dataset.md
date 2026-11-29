@@ -1,6 +1,6 @@
 # DATASET
 
-The dataset must be a MAT file containing a single variable named `dataset` (a scalar MATLAB structure).
+The dataset must be a MAT file containing a single variable named `dataset` (a scalar MATLAB structure).\
 Its path is specified in the [configuration](Configuration.md).
 
 Throughout this document:
