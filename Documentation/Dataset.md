@@ -1,98 +1,114 @@
-# Dataset
+# DATASET
 
-The dataset must be a MAT file containing a single variable named `dataset` (a scalar MATLAB structure). Its path is specified in the [configuration](Configuration.md).
+The dataset must be a MAT file containing a single variable named `dataset` (a scalar MATLAB structure).
+Its path is specified in the [configuration](Configuration.md).
 
-## 1. General requirements
+Throughout this document:
 
-Throughout this document, `T` denotes the number of observations, `N` the number of firms and `K` the number of state variables.
+* `T` denotes the number of observations;
+* `N` denotes the number of firms;
+* `K` denotes the number of state variables.
 
-### Data format
+Both `T` and `N` must be positive integers.
 
-* Field names are case-sensitive. Unknown fields are invalid.
-* Omit unavailable optional fields rather than supplying empty or entirely missing arrays.
-* Numeric arrays must be full, real `double` arrays. Infinities are invalid.
-* Firm-specific financial matrices may contain `NaN` for missing observations.
-* Dates must be unzoned `datetime` values at midnight.
-* Strings must be nonmissing, nonempty and trimmed.
+## 1. General Requirements
 
-### Financial data
+### Data Format
 
-* Observations must be daily; non-trading days may be omitted.
-* Financial time series must be aligned to `Dates` (rows) and, where applicable, `FirmNames` (columns).
+* Field names are case-sensitive.
+* Unknown fields are invalid.
+* Unavailable optional fields must be omitted rather than supplied as empty arrays.
+* Numeric arrays must be dense, real-valued and of type `double`.
+* Infinities are invalid; `NaN` is permitted in firm-specific financial matrices to represent missing observations.
+* Date arrays must be unzoned `datetime` arrays; non-missing dates must be at midnight (`00:00:00`).
+* Strings must be non-missing, non-empty and trimmed.
+
+### Time Series
+
+* Observations must have daily frequency; non-trading days may be omitted.
+* Observations must be aligned to `Dates` (rows) and, where applicable, `FirmNames` (columns).
 * Monetary values must use a common currency and base unit (e.g. USD, not millions of USD).
 
 ## 2. Fields
 
 ### Required
 
-| Field | Type | Size | Description |
-| --- | --- | --- | --- |
-| `SchemaVersion` | `double` | Scalar | `1`. |
-| `Dates` | `datetime` | T × 1 | Unique, strictly increasing observation dates; no `NaT`. |
-| `FirmNames` | `string` | 1 × N | Unique firm identifiers (case-insensitive). |
-| `Returns` | `double` | T × N | Natural logarithmic returns in decimals. |
-| `DefaultDates` | `datetime` | 1 × N | First exclusion date of each defaulted firm. |
+| Name            | Type       | Size   | Description                                              |
+| --------------- | ---------- | ------ | -------------------------------------------------------- |
+| `SchemaVersion` | `double`   | Scalar | Dataset schema version; must be equal to `1`.            |
+| `Dates`         | `datetime` | T × 1  | Unique, strictly increasing observation dates; no `NaT`. |
+| `FirmNames`     | `string`   | 1 × N  | Unique firm identifiers (case-insensitive).              |
+| `Returns`       | `double`   | T × N  | Natural logarithmic returns in decimals.                 |
+| `DefaultDates`  | `datetime` | 1 × N  | Default date of each firm; `NaT` otherwise.              |
 
 ### Optional
 
-| Field | Type | Size | Description |
-| --- | --- | --- | --- |
-| `IndexName` | `string` | Scalar | Benchmark identifier. |
-| `IndexReturns` | `double` | T × 1 | Finite benchmark log returns in decimals. |
-| `Prices` | `double` | T × N | Share prices in currency units per share; positive. |
-| `Volumes` | `double` | T × N | Daily monetary traded value, not share count; nonnegative. |
-| `Capitalizations` | `double` | T × N | Market value of equity; nonnegative. |
-| `RiskFreeRate` | `double` | T × 1 | Finite annualized decimal interest rates; negative rates allowed. |
-| `CDS` | `double` | T × N | Nonnegative CDS spreads in decimals (100 basis points = 0.01). |
-| `Assets` | `double` | T × N | Book assets; nonnegative. |
-| `Equity` | `double` | T × N | Book equity; negative values allowed. |
-| `Liabilities` | `double` | T × N | Book liabilities; nonnegative. |
-| `SeparateAccounts` | `double` | T × N | Separate account balances; nonnegative. |
-| `StateVariables` | `double` | T × K | Finite explanatory variables; K ≥ 1. |
-| `StateVariableNames` | `string` | 1 × K | Unique state-variable identifiers in column order. |
-| `InsolvencyDates` | `datetime` | 1 × N | First insolvency exclusion date of each affected firm. |
-| `Currency` | `string` | Scalar | Common currency; uppercase ISO 4217 code. |
-| `Groups` | `struct` | Scalar | Firm classifications (see below). |
-| `Crises` | `struct` | Scalar | Crisis definitions (see below). |
+| Name                 | Type       | Size   | Description                                                        |
+| -------------------- | ---------- | ------ | ------------------------------------------------------------------ |
+| `IndexName`          | `string`   | Scalar | Benchmark identifier.                                              |
+| `IndexReturns`       | `double`   | T × 1  | Finite benchmark log returns in decimals.                          |
+| `Prices`             | `double`   | T × N  | Share prices in currency units per share; positive.                |
+| `Volumes`            | `double`   | T × N  | Daily monetary traded value, not share count; non-negative.        |
+| `Capitalizations`    | `double`   | T × N  | Market value of equity; nonnegative.                               |
+| `RiskFreeRate`       | `double`   | T × 1  | Finite annualized decimal interest rates; negative rates allowed.  |
+| `CDS`                | `double`   | T × N  | Nonnegative CDS spreads in decimals (`100` basis points = `0.01`). |
+| `Assets`             | `double`   | T × N  | Book assets; nonnegative.                                          |
+| `Equity`             | `double`   | T × N  | Book equity; negative values allowed.                              |
+| `Liabilities`        | `double`   | T × N  | Book liabilities; nonnegative.                                     |
+| `SeparateAccounts`   | `double`   | T × N  | Separate account balances; nonnegative.                            |
+| `StateVariableNames` | `string`   | 1 × K  | Unique state-variable identifiers (case-insensitive).              |
+| `StateVariables`     | `double`   | T × K  | Finite explanatory variables; `K ≥ 1`.                             |
+| `InsolvencyDates`    | `datetime` | 1 × N  | Insolvency date of each firm; `NaT` otherwise.                     |
+| `Currency`           | `string`   | Scalar | Common currency; uppercase ISO 4217 code.                          |
+| `Groups`             | `struct`   | Scalar | Firm classifications (see below).                                  |
+| `Crises`             | `struct`   | Scalar | Crisis definitions (see below).                                    |
 
-### Field dependencies
+### Field Dependencies
 
-* Supply `IndexName` and `IndexReturns` together.
-* Supply `StateVariables` and `StateVariableNames` together.
-* Supply `Currency` if any monetary field is present.
+* `IndexName` and `IndexReturns` must be supplied together.
+* `StateVariableNames` and `StateVariables` must be supplied together.
+* `Currency` must be supplied if any of `Prices`, `Volumes`, `Capitalizations`, `Assets`, `Equity`, `Liabilities` or `SeparateAccounts` is supplied.
 
-### Balance sheet
+### Balance Sheet
 
-All supplied amounts must share the same accounting basis.
+The following table describes the behavior for each combination of supplied fields:
 
-| Supplied fields | Missing field derived |
-| --- | --- |
-| `Assets`, `Equity` | `Liabilities = Assets - Equity` |
-| `Assets`, `Liabilities` | `Equity = Assets - Liabilities` |
-| `Equity`, `Liabilities` | `Assets = Equity + Liabilities` |
+| Assets Supplied | Equity Supplied | Liabilities Supplied | Behavior                                |
+| :-------------: | :-------------: | :------------------: | --------------------------------------- |
+| YES             | YES             | YES                  | Validate and reconstruct observations.  |
+| YES             | YES             | NO                   | Derive `Liabilities = Assets - Equity`. |
+| YES             | NO              | YES                  | Derive `Equity = Assets - Liabilities`. |
+| NO              | YES             | YES                  | Derive `Assets = Equity + Liabilities`. |
+| YES             | NO              | NO                   | Retain assets.                          |
+| NO              | YES             | NO                   | Retain equity.                          |
+| NO              | NO              | YES                  | Retain liabilities.                     |
+| NO              | NO              | NO                   | No balance-sheet information.           |
 
-* If all three fields are supplied, `Assets = Liabilities + Equity` must hold within numerical tolerance wherever all three values are observed.
-* Derived values must satisfy the same constraints as supplied values. Missing operands propagate `NaN`; a pair without jointly observed values cannot provide the third field.
-* Missing cells in supplied fields are not reconstructed.
+* All supplied amounts must share the same accounting basis.
+* When all three fields are supplied, missing observations are reconstructed wherever the other two values are available.
+* Complete observations must satisfy the accounting identity `Assets = Liabilities + Equity` within numerical tolerance.
+* Derived and reconstructed values must comply with their respective field constraints.
+* Observations that cannot be derived or reconstructed remain `NaN`.
+* A derived field containing only `NaN` values is considered unavailable.
 
-### Distress dates
+### Distress Dates
 
-* Nonmissing default and insolvency dates must match entries in `Dates`.
-* Use `NaT` if no exclusion date is known within the sample.
-* Firm-specific financial matrices must contain `NaN` for the affected firm from its default exclusion date onward (inclusive).
-* Insolvency dates do not require masking financial observations.
+* Non-missing default and insolvency dates must match entries in `Dates`.
+* `NaT` must be used if no corresponding distress date is known within the sample.
+* Financial observations may be supplied before, on and after distress dates.
+* Observation exclusion is handled by individual measure families.
 
-## 3. Groups (optional)
+## 3. Groups (Optional)
 
-`G` is the number of groups.
+| Field        | Type     | Size  | Description                             |
+| ------------ | -------- | ----- | --------------------------------------- |
+| `Names`      | `string` | G × 1 | Unique group names (case-insensitive).   |
+| `ShortNames` | `string` | G × 1 | Unique group abbreviations (case-insensitive). |
+| `Membership` | `double` | 1 × N | Integer group indices from `1` through `G`. |
 
-| Field | Type | Size | Description |
-| --- | --- | --- | --- |
-| `Names` | `string` | G × 1 | Unique group names. |
-| `ShortNames` | `string` | G × 1 | Unique group abbreviations. |
-| `Membership` | `double` | 1 × N | Integer group indices from 1 through G. |
-
-Every firm belongs to one group, and every group must have at least one member. Membership is static; firms need not be contiguous.
+* `G` is a positive integer denoting the number of groups.
+* Every firm belongs to exactly one group, and every group must have at least one member.
+* Membership is static; firms belonging to the same group need not occupy contiguous columns.
 
 ```matlab
 dataset.Groups.Names = ["Commercial Banks"; "Investment Banks"; "Insurance"];
@@ -100,24 +116,23 @@ dataset.Groups.ShortNames = ["CB"; "IB"; "INS"];
 dataset.Groups.Membership = [1 1 2 3 2 3];
 ```
 
-## 4. Crises (optional)
+## 4. Crises (Optional)
 
-`C` is the number of crises.
+| Field        | Type       | Size   | Description                             |
+| ------------ | ---------- | ------ | --------------------------------------- |
+| `Type`       | `string`   | Scalar | Either `events` or `ranges`.            |
+| `Names`      | `string`   | C × 1  | Unique crisis names (case-insensitive). |
+| `StartDates` | `datetime` | C × 1  | Inclusive start dates.                  |
+| `EndDates`   | `datetime` | C × 1  | Inclusive end dates.                    |
 
-| Field | Type | Size | Description |
-| --- | --- | --- | --- |
-| `Type` | `string` | Scalar | `"events"` or `"ranges"`. |
-| `Names` | `string` | C × 1 | Unique crisis names. |
-| `StartDates` | `datetime` | C × 1 | Inclusive start dates. |
-| `EndDates` | `datetime` | C × 1 | Inclusive end dates. |
-
-* Dates must not be `NaT`; each start must precede or equal its end.
+* `C` is a positive integer denoting the number of crises.
+* Dates must not be `NaT`; each start date must precede or equal its end date.
 * Events: start and end dates must be equal and match an observation date.
-* Ranges: each range must include at least one observation date. Ranges may overlap.
+* Ranges: each range must include at least one observation date; overlapping ranges are permitted.
 
 ## 5. Example
 
-Given prepared `dates`, `firm_names` and `returns`, with no known default exclusions:
+Given prepared `dates`, `firm_names` and `returns`, with no known defaults:
 
 ```matlab
 dataset = struct();
@@ -125,7 +140,7 @@ dataset.SchemaVersion = 1;
 dataset.Dates = dates;
 dataset.FirmNames = firm_names;
 dataset.Returns = returns;
-dataset.DefaultDates = NaT(1,numel(firm_names));
+dataset.DefaultDates = NaT(1,size(returns,2));
 
 save("Datasets/PreparedDataset.mat","dataset");
 ```
