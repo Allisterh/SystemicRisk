@@ -4,7 +4,6 @@ The dataset must be a MAT file containing a single variable named `dataset` (a s
 Its path is specified in the [configuration](Configuration.md).
 
 Throughout this document:
-
 * `T` denotes the number of observations;
 * `N` denotes the number of firms;
 * `K` denotes the number of state variables.
