@@ -6,9 +6,11 @@ Its path is specified in the [configuration](Configuration.md).
 Throughout this document:
 * `T` denotes the number of observations;
 * `N` denotes the number of firms;
-* `K` denotes the number of state variables.
+* `K` denotes the number of state variables (if provided);
+* `G` denotes the number of groups (if provided);
+* `C` denotes the number of crises (if provided).
 
-Both `T` and `N` must be positive integers.
+All applicable dimensions must be positive integers.
 
 ## 1. General Requirements
 
@@ -56,7 +58,7 @@ Both `T` and `N` must be positive integers.
 | `Liabilities`        | `double`   | T × N  | Book liabilities; nonnegative.                                     |
 | `SeparateAccounts`   | `double`   | T × N  | Separate account balances; nonnegative.                            |
 | `StateVariableNames` | `string`   | 1 × K  | Unique state-variable identifiers (case-insensitive).              |
-| `StateVariables`     | `double`   | T × K  | Finite explanatory variables; `K ≥ 1`.                             |
+| `StateVariables`     | `double`   | T × K  | Finite explanatory variables.                                      |
 | `InsolvencyDates`    | `datetime` | 1 × N  | Insolvency date of each firm; `NaT` otherwise.                     |
 | `Currency`           | `string`   | Scalar | Common currency; uppercase ISO 4217 code.                          |
 | `Groups`             | `struct`   | Scalar | Firm classifications (see below).                                  |
@@ -67,6 +69,7 @@ Both `T` and `N` must be positive integers.
 * `IndexName` and `IndexReturns` must be supplied together.
 * `StateVariableNames` and `StateVariables` must be supplied together.
 * `Currency` must be supplied if any of `Prices`, `Volumes`, `Capitalizations`, `Assets`, `Equity`, `Liabilities` or `SeparateAccounts` is supplied.
+* `Currency` accepts both current and historical ISO 4217 monetary codes; `XXX` indicates an unknown currency.
 
 ### Balance Sheet
 
@@ -99,13 +102,12 @@ The following table describes the behavior for each combination of supplied fiel
 
 ## 3. Groups (Optional)
 
-| Field        | Type     | Size  | Description                             |
-| ------------ | -------- | ----- | --------------------------------------- |
-| `Names`      | `string` | G × 1 | Unique group names (case-insensitive).   |
+| Field        | Type     | Size  | Description                                    |
+| ------------ | -------- | ----- | ---------------------------------------------- |
+| `Names`      | `string` | G × 1 | Unique group names (case-insensitive).         |
 | `ShortNames` | `string` | G × 1 | Unique group abbreviations (case-insensitive). |
-| `Membership` | `double` | 1 × N | Integer group indices from `1` through `G`. |
+| `Membership` | `double` | 1 × N | Integer group indices from `1` through `G`.    |
 
-* `G` is a positive integer denoting the number of groups.
 * Every firm belongs to exactly one group, and every group must have at least one member.
 * Membership is static; firms belonging to the same group need not occupy contiguous columns.
 
@@ -124,7 +126,6 @@ dataset.Groups.Membership = [1 1 2 3 2 3];
 | `StartDates` | `datetime` | C × 1  | Inclusive start dates.                  |
 | `EndDates`   | `datetime` | C × 1  | Inclusive end dates.                    |
 
-* `C` is a positive integer denoting the number of crises.
 * Dates must not be `NaT`; each start date must precede or equal its end date.
 * Events: start and end dates must be equal and match an observation date.
 * Ranges: each range must include at least one observation date; overlapping ranges are permitted.

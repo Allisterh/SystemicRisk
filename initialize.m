@@ -6,111 +6,55 @@
 
 %% CLEANUP
 
-warning('off','all');
-warning('on','MATLAB:SystemicRisk');
-
 clc();
+clearvars('-except','reset_parallel_pool');
+clear global;
 
 close('all','force');
-delete(allchild(0));
+delete(allchild(groot()));
 
-clearvars('-except','up');
+fclose('all');
+
+if (reset_parallel_pool && ~isempty(which('gcp')) && license('test','Distrib_Computing_Toolbox'))
+    pool = gcp('nocreate');
+
+    if (~isempty(pool))
+        delete(pool);
+    end
+
+    clear pool;
+end
 
 rng('default');
 
-%% PARALLEL COMPUTING
+%% ENVIRONMENT
 
-delete(gcp('nocreate'));
+project_root = string(fileparts(mfilename('fullpath')));
 
-if (exist('up','var') == 0)
-    up = true;
-end
+restoredefaultpath();
+cd(project_root);
 
-if (up)
-    pdprofile = parallel.defaultClusterProfile;
-    pcluster = parcluster(pdprofile);
-    delete(pcluster.Jobs);
-
-    parpool(pcluster,'SpmdEnabled',false);
-    pctRunOnAll warning('off','all');
-    pctRunOnAll warning('on','MATLAB:SystemicRisk');
-end
+clear RESTOREDEFAULTPATH_EXECUTED;
 
 %% PATHS
 
-[path_base,~,~] = fileparts(mfilename('fullpath'));
-
-if (~strcmpi(path_base(end),filesep()))
-    path_base = [path_base filesep()];
-end
-
-if (~isempty(regexpi(path_base,'Editor','once')))
-    path_base_fs = dir(path_base);
-    is_live = ~all(cellfun(@isempty,regexpi({path_base_fs.name},'LiveEditorEvaluationHelper')));
-
-    if (is_live)
-        pwd_current = pwd();
-
-        if (~strcmpi(pwd_current(end),filesep()))
-            pwd_current = [pwd_current filesep()];
-        end
-
-        while (true) 
-            answer = inputdlg('The script is being executed in live mode. Please, confirm or change its root folder:','Manual Input Required',1,{pwd_current});
-
-            if (isempty(answer))
-                return;
-            end
-
-            path_base_new = answer{:};
-
-            if (isempty(path_base_new) || strcmp(path_base_new,path_base) || strcmp(path_base_new(1:end-1),path_base) || ~exist(path_base_new,'dir'))
-               continue;
-            end
-
-            path_base = path_base_new;
-
-            break;
-        end
-    end
-end
-
-if (~strcmpi(path_base(end),filesep()))
-    path_base = [path_base filesep()];
-end
-
-paths_base = {
-    path_base
-    fullfile(path_base,'Core','Metrics')
-    fullfile(path_base,'Core','Models')
-    fullfile(path_base,'Core','Utilities')
-    fullfile(path_base,'Functions','Data')
-    fullfile(path_base,'Functions','Dataset')
-    fullfile(path_base,'Functions','Measures')
-    fullfile(path_base,'Functions','Plotting')
-    fullfile(path_base,'Functions','Utilities')
+source_paths = {
+    fullfile(project_root,'Core','Metrics')
+    fullfile(project_root,'Core','Models')
+    fullfile(project_root,'Core','Utilities')
+    fullfile(project_root,'Functions','Data')
+    fullfile(project_root,'Functions','Dataset')
+    fullfile(project_root,'Functions','Measures')
+    fullfile(project_root,'Functions','Plotting')
+    fullfile(project_root,'Functions','Utilities')
+    fullfile(project_root,'Functions','Validation')
 };
 
-addpath(paths_base{:});
-
-%% ENVIRONMENT VARIABLES
-
-ds_dir = 'Datasets';
-ds_version = 'v3.7';
-
-try
-    sn = ['INIT-' upper(char(java.util.UUID.randomUUID()))];
-catch
-    sn = randi([0 10000000]);
-    sn = ['INIT-' sprintf('%08s',num2str(sn))];
+if (~all(isfolder([source_paths{:}])))
+    error('SystemicRisk:InvalidProjectRoot','The project root does not contain all required source directories.');
 end
 
-temp_dir = 'Templates';
-temp_name = 'Template';
+addpath(project_root,source_paths{:});
+rehash();
 
-out_dir = 'Results';
-out_name = 'Result';
-
-%% CLEANUP
-
-clearvars('-except','ds_dir','ds_version','out_dir','out_name','path_base','sn','temp_dir','temp_name');
+clear reset_parallel_pool source_paths;

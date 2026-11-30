@@ -1,5 +1,5 @@
 {
-  "dataset": "Datasets/PreparedDataset.mat",
+  "dataset": "Datasets/Example_Large.mat",
   "execution": {
     "mode": "parallel",
     "parallel_profile": "auto",

@@ -1,132 +1,81 @@
 %% INITIALIZATION
 
-up = false;
+reset_parallel_pool = false;
 initialize();
 
-ev = {'ds_dir' 'ds_version' 'out_dir' 'out_name' 'path_base' 'sn' 'temp_dir' 'temp_name'};
-ev_len = numel(ev);
+%% CONFIGURATION
 
-failures = false(ev_len,1);
+configuration_path = "configuration.json";
+configuration = load_configuration(project_root,configuration_path);
 
-for i = 1:numel(ev)
-    ev_i = ev{i};
+%% ANALYSIS
 
-    if (exist(ev_i,'var') == 0)
-        failures(i) = true;
+family_names = fieldnames(configuration.Measures);
+
+for i = 1:numel(family_names)
+    family = family_names{i};
+
+    if (~strcmp(family,'Component') && configuration.Measures.(family).Analyze)
+        error('SystemicRisk:UnsupportedAnalysis','Only saved Component Measures analysis has been migrated.');
     end
-
-    eval(['failures(i) = isempty(' ev_i ') || ~ischar(' ev_i ');']);
 end
 
-if (any(failures))
-    error('The initialization process failed.');
+if (configuration.Comparison.Analyze || configuration.Analysis.Dataset)
+    error('SystemicRisk:UnsupportedAnalysis','Saved comparison and dataset analysis have not yet been migrated.');
 end
 
-%% EXECUTION
+if (configuration.Measures.Component.Analyze)
+    result_component = select_component_result(configuration.Output.ResultDirectory,configuration.Analysis.ResultSerial);
 
-target_sn = '';
-
-files_path = fullfile(path_base,out_dir);
-files = dir(fullfile(files_path,'*.mat'));
-files_len = numel(files);
-
-if (files_len == 0)
-    warning('MATLAB:SystemicRisk','The analysis of systemic risk measures cannot be performed because no result files have been found.');
+    if (isempty(result_component))
+        warning('MATLAB:SystemicRisk','No matching saved Component Measures result was found.');
+    else
+        analyze_component_result(result_component,configuration.Analysis.SmoothingWindow);
+    end
 else
-    v = cell(files_len,5);
-    voff = 1;
+    warning('MATLAB:SystemicRisk','No migrated measure family has analysis enabled.');
+end
 
-    for i = 1:files_len
-        file = files(i);
-        file_path = fullfile(files_path,file.name);
+clear family_names family i;
 
-        try
-            s = load(file_path);
-        catch e
-            warning('MATLAB:SystemicRisk',['The result file ''' clear_text(file_path) ''' could not be loaded.' new_line() e.message]);
-            continue;
-        end
+function result = select_component_result(result_directory,target_serial)
 
-        if (~isstruct(s))
-            warning('MATLAB:SystemicRisk',['The content of the result file ''' clear_text(file_path) ''' is invalid: output is not a structure.']);
-            continue;
-        end
+    result = [];
+    latest_date = -Inf;
+    files = dir(fullfile(result_directory,'*.mat'));
 
-        s_fields = fieldnames(s);
-
-        if (numel(s_fields) ~= 1)
-            warning('MATLAB:SystemicRisk',['The content of the result file ''' clear_text(file_path) ''' is invalid: structure fields not equal to 1.']);
-            continue;
-        end
-
-        s_field = s_fields{1};
-
-        if (isempty(regexpi(s_field,'^result_[a-z_]+$','once')))
-            warning('MATLAB:SystemicRisk',['The content of the result file ''' clear_text(file_path) ''' is invalid: wrong naming convention of the structure field.']);
-            continue;
-        end
-
-        s_value = s.(s_field);
+    for i = 1:numel(files)
+        file_path = fullfile(files(i).folder,files(i).name);
 
         try
-            s_value = validate_dataset(s_value);
-        catch e
-            warning('MATLAB:SystemicRisk',['The content of the result file ''' clear_text(file_path) ''' is invalid: inner data is not as expected.']);
+            variables = whos('-file',file_path);
+
+            if (numel(variables) ~= 1 || ~strcmp(variables.name,'result_component') || ~strcmp(variables.class,'struct') || ~isequal(variables.size,[1 1]))
+                continue;
+            end
+
+            contents = load(file_path,'-mat','result_component');
+            candidate = contents.result_component;
+
+            if (~all(isfield(candidate,{'Result','ResultDate','ResultSerial'})) || ~isequal(candidate.Result,'Component'))
+                continue;
+            end
+
+            validateattributes(candidate.ResultDate,{'double'},{'real' 'finite' 'scalar'});
+            serial = validate_text(candidate.ResultSerial,'ResultSerial');
+        catch exception
+            warning('MATLAB:SystemicRisk','Cannot inspect saved result "%s": %s',file_path,exception.message);
             continue;
         end
 
-        if (~isempty(target_sn) && ~strcmp(s_value.ResultSerial,target_sn))
-            continue;    
+        if (target_serial ~= "latest" && serial ~= target_serial)
+            continue;
         end
 
-        v(voff,:) = {file_path s_value s_value.Result s_value.ResultDate s_value.ResultSerial};
-        voff = voff + 1;
-    end
-
-    v(voff:end,:) = [];
-    v_len = size(v,1);
-
-    if (v_len == 0)
-        warning('MATLAB:SystemicRisk','The analysis of systemic risk measures cannot be performed because no valid result files have been detected.');
-        clearvars();
-        return;
-    end
-
-    v = sortrows(v,[3 -4]);
-
-    comparison_indices = strcmp(v(:,3),'Comparison');
-    v = [v(~comparison_indices,:); v(comparison_indices,:)];
-
-    [u,u_indices] = unique(v(:,3),'stable');
-    u_len = numel(u);
-
-    if (u_len ~= v_len)
-        v = v(u_indices,:);
-        warning('MATLAB:SystemicRisk','Multiple result files belonging to the same category have been found: only the most recent result file for each category will be analyzed.');
-    end
-
-    comparison_indices = strcmp(v(:,3),'Comparison');
-
-    if (any(comparison_indices) && (numel(unique(v(:,5))) > 1))
-        v(comparison_indices,:) = [];
-        warning('MATLAB:SystemicRisk','Multiple result sets have been found: comparison will not be displayed.');
-    end
-
-    v_len = size(v,1);
-
-    for i = 1:v_len
-        v_i = v{i,2};
-
-        try
-            v_i.ResultAnalysis(v_i);
-        catch e
-            warning('MATLAB:SystemicRisk',['The result file ''' clear_text(v{i,1}) ''' could not be analyzed.' new_line() e.message]);
-            continue;
+        if (candidate.ResultDate > latest_date)
+            result = candidate;
+            latest_date = candidate.ResultDate;
         end
     end
 
 end
-
-%% CLEANUP
-
-clearvars();

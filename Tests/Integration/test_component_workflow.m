@@ -10,6 +10,20 @@ function setupOnce(test_case)
     test_case.TestData.Root = root;
     test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root,"Core","Metrics")));
     test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root,"Core","Utilities")));
+    test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root,"Functions","Utilities")));
+    test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root,"Functions","Validation")));
+
+end
+
+function test_example_datasets(test_case)
+
+    root = test_case.TestData.Root;
+    names = ["Example_Large","Example_Small_1","Example_Small_2","Example_Small_3"];
+
+    for i = 1:numel(names)
+        dataset = load_dataset(fullfile(root,"Datasets",names(i) + ".mat"));
+        verifyEqual(test_case,dataset.SchemaVersion,1);
+    end
 
 end
 
@@ -17,11 +31,10 @@ function test_component_window(test_case)
 
     % Use a complete 252-observation window from the tracked example dataset.
     root = test_case.TestData.Root;
-    dataset = load(fullfile(root,"Datasets","Example_Small_1.mat"),'ds');
-    ds = dataset.ds;
-    assertTrue(test_case,logical(ds.SupportsComponent));
+    dataset = load_dataset(fullfile(root,"Datasets","Example_Small_1.mat"));
+    n = size(dataset.Returns,2);
 
-    r = ds.Returns(1:252,:);
+    r = dataset.Returns(1:252,:);
     assertTrue(test_case,all(isfinite(r),'all'));
     rp = mean(r,2);
 
@@ -37,8 +50,8 @@ function test_component_window(test_case)
     verifyTrue(test_case,isfinite(ar) && ar >= 0 && ar <= 1);
     verifyTrue(test_case,isfinite(cs) && cs >= 0);
     verifyTrue(test_case,isfinite(ti) && ti >= 0);
-    verifySize(test_case,coefficients,[ds.N ds.N]);
-    verifySize(test_case,scores,[252 ds.N]);
+    verifySize(test_case,coefficients,[n n]);
+    verifySize(test_case,scores,[252 n]);
     verifyEqual(test_case,sum(explained),100,AbsTol=1e-8);
 
     % Independent reference for the exponentially weighted empirical quantile.
