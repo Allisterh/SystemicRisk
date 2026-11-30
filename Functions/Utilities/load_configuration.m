@@ -66,15 +66,48 @@ end
 
 function [raw,ratio_array] = decode_configuration(source)
 
-    % Inspect only member names and array/null tokens before jsondecode can
-    % normalize them. JSON syntax and all value decoding are handled by MATLAB.
-    [starts,ends,tokens] = regexp(source,'"(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^ \t\r\n{}\[\]:,"]+','start','end','match');
+    % Inspect member names and array/null tokens before jsondecode can
+    % normalize them. Guard strict token syntax and a single complete value.
+    % JSON decoding and the remaining syntax checks are handled by MATLAB.
+    [starts,ends,tokens] = regexp(source,'"(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^ \t\r\n{}\[\]:,"]+|"','start','end','match');
     scopes = {};
     ratio_array = false;
     invalid_array = false;
     contains_null = false;
     number_pattern = '-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?';
     array_pattern = ['^\[\s*' number_pattern '(?:\s*,\s*' number_pattern ')*\s*\]$'];
+    string_pattern = '^"(?:[^"\\\x00-\x1F]|\\(?:["\\/bfnrt]|u[0-9A-Fa-f]{4}))*"$';
+    scalar_pattern = ['^(?:true|false|null|' number_pattern ')$'];
+
+    if (isempty(tokens))
+        error('SystemicRisk:InvalidConfigurationJSON','The configuration must contain a JSON value.');
+    end
+
+    depth = 0;
+
+    for i = 1:numel(tokens)
+        token = tokens{i};
+
+        if (i > 1 && depth == 0)
+            error('SystemicRisk:InvalidConfigurationJSON','Unexpected content after the JSON value at character %d.',starts(i));
+        end
+
+        if (any(strcmp(token,{'{','['})))
+            depth = depth + 1;
+        elseif (any(strcmp(token,{'}',']'})))
+            depth = depth - 1;
+
+            if (depth < 0 || (i > 1 && strcmp(tokens{i - 1},',')))
+                error('SystemicRisk:InvalidConfigurationJSON','Invalid JSON delimiter at character %d.',starts(i));
+            end
+        elseif (~any(strcmp(token,{':',','})) && isempty(regexp(token,string_pattern,'once')) && isempty(regexp(token,scalar_pattern,'once')))
+            error('SystemicRisk:InvalidConfigurationJSON','Invalid JSON token at character %d.',starts(i));
+        end
+    end
+
+    if (depth ~= 0)
+        error('SystemicRisk:InvalidConfigurationJSON','The JSON value is incomplete.');
+    end
 
     for i = 1:numel(tokens)
         token = tokens{i};

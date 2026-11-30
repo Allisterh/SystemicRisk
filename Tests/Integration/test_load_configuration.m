@@ -49,6 +49,7 @@ function test_missing_field(test_case)
     raw = jsondecode(test_case.TestData.Source);
     raw.execution = rmfield(raw.execution,'workers');
     verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:MissingConfigurationField');
+    verifyError(test_case,@()load_source(test_case,'{}'),'SystemicRisk:MissingConfigurationField');
 
 end
 
@@ -104,10 +105,12 @@ end
 
 function test_invalid_json(test_case)
 
-    invalid_sources = {'','{} {}','{"a": 01}','{"a": 1,}','{"a": [1,]}','{"a": "\q"}'};
+    invalid_sources = {'','{} {}','{"a": 01}','{"a": 1,}','{"a": [1,]}','{"a": "\q"}', ...
+                       '{} true','{"a": +1}','{"a": NaN}','{"a": "unterminated}','{"a": 1',sprintf('{"a": "\t"}')};
 
     for i = 1:numel(invalid_sources)
-        verifyError(test_case,@()load_source(test_case,invalid_sources{i}),'SystemicRisk:InvalidConfigurationJSON');
+        diagnostic = sprintf('Invalid JSON case %d: %s',i,invalid_sources{i});
+        verifyError(test_case,@()load_source(test_case,invalid_sources{i}),'SystemicRisk:InvalidConfigurationJSON',diagnostic);
     end
 
 end
