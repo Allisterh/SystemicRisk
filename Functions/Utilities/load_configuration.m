@@ -43,9 +43,9 @@ function configuration = load_configuration(project_root,configuration_path)
     try
         configuration = validate_configuration(raw,ratio_array);
         configuration.Dataset = resolve_path(configuration.Dataset,project_root);
-        configuration.Output.ResultDirectory = resolve_path(configuration.Output.ResultDirectory,project_root);
-        if (configuration.Analysis.ExecutionDirectory ~= "latest")
-            configuration.Analysis.ExecutionDirectory = resolve_path(configuration.Analysis.ExecutionDirectory,project_root);
+        configuration.Output.OutputDirectory = resolve_path(configuration.Output.OutputDirectory,project_root);
+        if (configuration.Analysis.ResultDirectory ~= "latest")
+            configuration.Analysis.ResultDirectory = resolve_path(configuration.Analysis.ResultDirectory,project_root);
         end
     catch exception
         switch exception.identifier
@@ -214,13 +214,13 @@ function configuration = validate_configuration(raw,ratio_array)
     });
 
     configuration.Analysis = validate_configuration_section(raw.analysis,'analysis',{
-        'dataset'             'Dataset'            @validate_boolean
-        'execution_directory' 'ExecutionDirectory' @validate_text
-        'smoothing_window'    'SmoothingWindow'    @(v,p)validate_number(v,p,1,Inf,true,false,true)
+        'dataset'          'Dataset'         @validate_boolean
+        'result_directory' 'ResultDirectory' @validate_text
+        'smoothing_window' 'SmoothingWindow' @(v,p)validate_number(v,p,1,Inf,true,false,true)
     });
 
     configuration.Output = validate_configuration_section(raw.output,'output',{
-        'result_directory' 'ResultDirectory' @validate_text
+        'output_directory' 'OutputDirectory' @validate_text
         'save'             'Save'            @validate_boolean
     });
 

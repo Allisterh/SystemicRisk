@@ -8,14 +8,14 @@
 %
 % [OUTPUT]
 % results = A scalar structure containing completed family results.
-% execution_directory = The saved execution directory, or an empty string.
+% result_directory = The directory containing saved results, or an empty string.
 %
 % [NOTES]
 % Only Component Measures is migrated in this increment.
 % Each saved execution owns a new directory; existing directories are never reused.
 % Saved inputs are checked against the loaded inputs before computation.
 
-function [results,execution_directory] = execute_measures(configuration,dataset,project_root,configuration_path)
+function [results,result_directory] = execute_measures(configuration,dataset,project_root,configuration_path)
 
     arguments
         configuration
@@ -45,7 +45,7 @@ function [results,execution_directory] = execute_measures(configuration,dataset,
     output = configuration.Output;
     settings = configuration.Execution;
     results = struct();
-    execution_directory = "";
+    result_directory = "";
 
     execution = struct();
     execution.SchemaVersion = 1;
@@ -59,18 +59,18 @@ function [results,execution_directory] = execute_measures(configuration,dataset,
 
     if (output.Save)
         configuration_path = resolve_path(configuration_path,project_root);
-        execution_directory = create_execution_directory(output.ResultDirectory,execution);
+        result_directory = create_result_directory(output.OutputDirectory,execution);
 
         try
-            copy_input(configuration_path,fullfile(execution_directory,'configuration.json'));
-            archived_configuration = load_configuration(project_root,fullfile(execution_directory,'configuration.json'));
+            copy_input(configuration_path,fullfile(result_directory,'configuration.json'));
+            archived_configuration = load_configuration(project_root,fullfile(result_directory,'configuration.json'));
 
             if (~isequaln(configuration,archived_configuration))
                 error('SystemicRisk:ExecutionInputChanged','The archived configuration does not match the configuration loaded for execution.');
             end
 
-            copy_input(configuration.Dataset,fullfile(execution_directory,'dataset.mat'));
-            archived_dataset = load_dataset(fullfile(execution_directory,'dataset.mat'));
+            copy_input(configuration.Dataset,fullfile(result_directory,'dataset.mat'));
+            archived_dataset = load_dataset(fullfile(result_directory,'dataset.mat'));
 
             if (~isequaln(dataset,archived_dataset))
                 error('SystemicRisk:ExecutionInputChanged','The archived dataset does not match the dataset loaded for execution.');
@@ -79,10 +79,10 @@ function [results,execution_directory] = execute_measures(configuration,dataset,
             % Compute from the preserved inputs, not from the mutable sources.
             configuration = archived_configuration;
             dataset = archived_dataset;
-            write_manifest(execution_directory,execution);
+            write_manifest(result_directory,execution);
         catch exception
             % No family result has been published yet. Remove only our new folder.
-            [removed,message] = rmdir(execution_directory,'s');
+            [removed,message] = rmdir(result_directory,'s');
 
             if (~removed)
                 warning('SystemicRisk:OutputCleanupFailed','Cannot remove the incomplete input snapshot: %s',message);
@@ -133,7 +133,7 @@ function [results,execution_directory] = execute_measures(configuration,dataset,
         end
 
         if (output.Save)
-            write_manifest(execution_directory,execution);
+            write_manifest(result_directory,execution);
         end
 
         [family_result,stopped] = run_component(dataset,configuration,pool);
@@ -143,7 +143,7 @@ function [results,execution_directory] = execute_measures(configuration,dataset,
             execution.ExecutionEndDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
 
             if (output.Save)
-                write_manifest(execution_directory,execution);
+                write_manifest(result_directory,execution);
             end
 
             warning('MATLAB:SystemicRisk','Component Measures execution was cancelled.');
@@ -170,13 +170,13 @@ function [results,execution_directory] = execute_measures(configuration,dataset,
         validate_component_result(result,dataset,configuration.Measures.Component);
 
         if (output.Save)
-            result_path = fullfile(execution_directory,'component.mat');
+            result_path = fullfile(result_directory,'component.mat');
 
             if (isfile(result_path) || isfolder(result_path))
-                error('SystemicRisk:OutputExists','The result file already exists in the new execution directory.');
+                error('SystemicRisk:OutputExists','The result file already exists in the new result directory.');
             end
 
-            stage_path = string(tempname(execution_directory)) + ".mat";
+            stage_path = string(tempname(result_directory)) + ".mat";
             cleanup_result = onCleanup(@()remove_file(stage_path));
             save(stage_path,'result','-v7.3');
             [moved,message] = movefile(stage_path,result_path);
@@ -192,7 +192,7 @@ function [results,execution_directory] = execute_measures(configuration,dataset,
         execution.ExecutionEndDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
 
         if (output.Save)
-            write_manifest(execution_directory,execution);
+            write_manifest(result_directory,execution);
         end
     catch exception
         if (output.Save)
@@ -202,7 +202,7 @@ function [results,execution_directory] = execute_measures(configuration,dataset,
             execution.ErrorMessage = string(exception.message);
 
             try
-                write_manifest(execution_directory,execution);
+                write_manifest(result_directory,execution);
             catch manifest_exception
                 warning('SystemicRisk:OutputWriteFailed','Cannot update the failed execution manifest: %s',manifest_exception.message);
             end
@@ -223,21 +223,21 @@ function serial = create_execution_serial()
 
 end
 
-function directory = create_execution_directory(parent,execution)
+function directory = create_result_directory(output_directory,execution)
 
-    if (~isfolder(parent))
-        [created,message] = mkdir(parent);
+    if (~isfolder(output_directory))
+        [created,message] = mkdir(output_directory);
 
         if (~created)
-            error('SystemicRisk:InvalidOutputPath','Cannot create the result parent directory: %s',message);
+            error('SystemicRisk:InvalidOutputPath','Cannot create the output directory: %s',message);
         end
     end
 
     timestamp = string(execution.ExecutionDate,"yyyyMMdd_HHmmss_SSS");
-    directory = fullfile(parent,timestamp + "_" + execution.ExecutionSerial);
+    directory = fullfile(output_directory,timestamp + "_" + execution.ExecutionSerial);
 
     if (isfolder(directory) || isfile(directory))
-        error('SystemicRisk:OutputExists','The new execution directory already exists.');
+        error('SystemicRisk:OutputExists','The new result directory already exists.');
     end
 
     [created,message,message_id] = mkdir(directory);

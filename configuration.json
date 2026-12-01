@@ -9,11 +9,11 @@
   },
   "analysis": {
     "dataset": false,
-    "execution_directory": "latest",
+    "result_directory": "latest",
     "smoothing_window": 21
   },
   "output": {
-    "result_directory": "Results",
+    "output_directory": "Results",
     "save": true
   },
   "measures": {

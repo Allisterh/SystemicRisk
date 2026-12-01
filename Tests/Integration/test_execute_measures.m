@@ -42,7 +42,7 @@ function setup(test_case)
     raw.execution.mode = 'serial';
     raw.execution.show_progress = false;
     raw.measures.component.analyze = false;
-    raw.output.result_directory = 'Results';
+    raw.output.output_directory = 'Results';
     raw.output.save = true;
     test_case.TestData.Root = root;
     test_case.TestData.Path = fullfile(root,'configuration.json');
@@ -57,7 +57,7 @@ function test_unmigrated_family(test_case)
     configuration = test_case.TestData.Configuration;
     configuration.Measures.Connectedness.Enabled = true;
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:UnsupportedExecution');
-    verifyFalse(test_case,isfolder(configuration.Output.ResultDirectory));
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
 
 end
 
@@ -79,7 +79,7 @@ function test_insufficient_component_sample(test_case)
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:InvalidComponentDataset');
     verifyEqual(test_case,rng(),rng_before);
     verifyEqual(test_case,load_dataset(configuration.Dataset),test_case.TestData.Dataset);
-    entries = dir(fullfile(configuration.Output.ResultDirectory,'*','execution.mat'));
+    entries = dir(fullfile(configuration.Output.OutputDirectory,'*','execution.mat'));
     assertEqual(test_case,numel(entries),1);
     directory = string(entries(1).folder);
     contents = load(fullfile(directory,'execution.mat'),'execution');
@@ -88,8 +88,8 @@ function test_insufficient_component_sample(test_case)
     verifyEqual(test_case,read_bytes(fullfile(directory,'dataset.mat')),read_bytes(configuration.Dataset));
     verifyEqual(test_case,read_bytes(fullfile(directory,'configuration.json')),read_bytes(test_case.TestData.Path));
     verifyFalse(test_case,isfile(fullfile(directory,'component.mat')));
-    verifyError(test_case,@()load_execution(test_case.TestData.Root,"latest",configuration.Output.ResultDirectory),'SystemicRisk:NoCompletedExecution');
-    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.ResultDirectory),'SystemicRisk:IncompleteExecution');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,"latest",configuration.Output.OutputDirectory),'SystemicRisk:NoCompletedExecution');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:IncompleteExecution');
 
 end
 
@@ -99,7 +99,7 @@ function test_unsaved_failure(test_case)
     raw.output.save = false;
     configuration = write_configuration(test_case,raw);
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:InvalidComponentDataset');
-    verifyFalse(test_case,isfolder(configuration.Output.ResultDirectory));
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
 
 end
 
@@ -110,7 +110,7 @@ function test_changed_configuration(test_case)
     raw.execution.random_seed = raw.execution.random_seed + 1;
     write_configuration(test_case,raw);
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:ExecutionInputChanged');
-    verifyEmpty(test_case,dir(fullfile(configuration.Output.ResultDirectory,'*','execution.mat')));
+    verifyEmpty(test_case,dir(fullfile(configuration.Output.OutputDirectory,'*','execution.mat')));
 
 end
 
@@ -122,7 +122,7 @@ function test_changed_dataset(test_case)
     save(configuration.Dataset,'dataset');
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:ExecutionInputChanged');
     verifyEqual(test_case,load_dataset(configuration.Dataset),dataset);
-    verifyEmpty(test_case,dir(fullfile(configuration.Output.ResultDirectory,'*','execution.mat')));
+    verifyEmpty(test_case,dir(fullfile(configuration.Output.OutputDirectory,'*','execution.mat')));
 
 end
 
@@ -131,7 +131,7 @@ function test_failed_executions_are_distinct(test_case)
     configuration = test_case.TestData.Configuration;
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:InvalidComponentDataset');
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:InvalidComponentDataset');
-    entries = dir(fullfile(configuration.Output.ResultDirectory,'*','execution.mat'));
+    entries = dir(fullfile(configuration.Output.OutputDirectory,'*','execution.mat'));
     assertEqual(test_case,numel(entries),2);
     first = load(fullfile(entries(1).folder,'execution.mat'),'execution');
     second = load(fullfile(entries(2).folder,'execution.mat'),'execution');
@@ -144,9 +144,13 @@ function test_completed_execution_round_trip(test_case)
     % Test the persistence layer with a deterministic family fixture, not the
     % expensive financial estimators. The real runner is exercised by the
     % insufficient-sample tests and the separate numerical regression test.
+    raw = test_case.TestData.Raw;
+    raw.output.output_directory = 'Archived Results';
+    test_case.TestData.Raw = raw;
     [configuration,fixture_result] = install_component_fixture(test_case,false);
     [results,directory] = execute(test_case,configuration);
     assertTrue(test_case,isfolder(directory));
+    verifyEqual(test_case,string(fileparts(directory)),configuration.Output.OutputDirectory);
     verifyTrue(test_case,isfile(fullfile(directory,'component.mat')));
     verifyEqual(test_case,read_bytes(fullfile(directory,'dataset.mat')),read_bytes(configuration.Dataset));
     verifyEqual(test_case,read_bytes(fullfile(directory,'configuration.json')),read_bytes(test_case.TestData.Path));
@@ -157,7 +161,7 @@ function test_completed_execution_round_trip(test_case)
     verifyFalse(test_case,isfield(results.Component,'BW'));
     delete(configuration.Dataset);
     delete(test_case.TestData.Path);
-    [manifest,dataset,archived,loaded,selected] = load_execution(test_case.TestData.Root,"latest",configuration.Output.ResultDirectory);
+    [manifest,dataset,archived,loaded,selected] = load_execution(test_case.TestData.Root,"latest",configuration.Output.OutputDirectory);
     verifyEqual(test_case,selected,directory);
     verifyEqual(test_case,manifest.Status,"completed");
     local_date = datetime('now','TimeZone','local');
@@ -172,6 +176,10 @@ function test_completed_execution_round_trip(test_case)
     verifyEqual(test_case,dataset,test_case.TestData.Dataset);
     verifyEqual(test_case,archived,configuration);
     verifyEqual(test_case,loaded,results);
+    relative_directory = fullfile("Archived Results",directory_name);
+    [~,~,~,explicit_results,explicit_directory] = load_execution(test_case.TestData.Root,relative_directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,explicit_directory,directory);
+    verifyEqual(test_case,explicit_results,results);
     verifyEqual(test_case,loaded.Component.ExecutionSerial,manifest.ExecutionSerial);
     verifyEqual(test_case,loaded.Component.ExecutionDate,manifest.ExecutionDate);
     verifyTrue(test_case,loaded.Component.ResultDate <= manifest.ExecutionEndDate);
@@ -183,10 +191,10 @@ function test_completed_execution_round_trip(test_case)
     execution.ExecutionEndDate = NaT('TimeZone',execution.ExecutionDate.TimeZone);
     execution.Status = "running";
     execution.CompletedFamilies = strings(1,0);
-    interrupted = fullfile(configuration.Output.ResultDirectory,'interrupted_fixture');
+    interrupted = fullfile(configuration.Output.OutputDirectory,'interrupted_fixture');
     mkdir(interrupted);
     save(fullfile(interrupted,'execution.mat'),'execution');
-    [~,~,~,~,selected] = load_execution(test_case.TestData.Root,"latest",configuration.Output.ResultDirectory);
+    [~,~,~,~,selected] = load_execution(test_case.TestData.Root,"latest",configuration.Output.OutputDirectory);
     verifyEqual(test_case,selected,directory);
 
     % An archive created in another time zone remains analyzable.
@@ -204,7 +212,7 @@ function test_completed_execution_round_trip(test_case)
     result.ResultDate.TimeZone = alternate_zone;
     save(fullfile(directory,'execution.mat'),'execution');
     save(fullfile(directory,'component.mat'),'result');
-    [alternate_manifest,~,~,alternate_results] = load_execution(test_case.TestData.Root,directory,configuration.Output.ResultDirectory);
+    [alternate_manifest,~,~,alternate_results] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
     verifyEqual(test_case,alternate_manifest.ExecutionDate.TimeZone,alternate_zone);
     verifyEqual(test_case,alternate_results.Component.ResultDate.TimeZone,alternate_zone);
     verifyTrue(test_case,alternate_manifest.ExecutionDate == manifest.ExecutionDate);
@@ -212,11 +220,11 @@ function test_completed_execution_round_trip(test_case)
     % Unzoned timestamps are not valid execution metadata.
     result.ResultDate.TimeZone = '';
     save(fullfile(directory,'component.mat'),'result');
-    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.ResultDirectory),'SystemicRisk:InvalidExecution');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidExecution');
     result.ResultDate = alternate_results.Component.ResultDate;
     result.ExecutionSerial = "wrong_execution";
     save(fullfile(directory,'component.mat'),'result');
-    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.ResultDirectory),'SystemicRisk:InvalidExecution');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidExecution');
 
 end
 
@@ -229,7 +237,7 @@ function test_workspace_only_result(test_case)
     [results,directory] = execute(test_case,configuration);
     verifyEqual(test_case,directory,"");
     verifyEqual(test_case,results.Component.CATFIN,fixture_result.CATFIN);
-    verifyFalse(test_case,isfolder(configuration.Output.ResultDirectory));
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
 
 end
 
@@ -241,7 +249,7 @@ function test_cancelled_execution(test_case)
     contents = load(fullfile(directory,'execution.mat'),'execution');
     verifyEqual(test_case,contents.execution.Status,"cancelled");
     verifyFalse(test_case,isfile(fullfile(directory,'component.mat')));
-    verifyError(test_case,@()load_execution(test_case.TestData.Root,"latest",configuration.Output.ResultDirectory),'SystemicRisk:NoCompletedExecution');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,"latest",configuration.Output.OutputDirectory),'SystemicRisk:NoCompletedExecution');
 
 end
 

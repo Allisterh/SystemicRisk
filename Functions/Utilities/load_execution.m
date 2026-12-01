@@ -2,36 +2,36 @@
 %
 % [INPUT]
 % project_root = The absolute project root for configuration path resolution.
-% selector = An execution directory path, or "latest".
-% result_directory = The parent directory searched when selector is "latest".
+% selector = A result directory path, or "latest".
+% output_directory = The parent directory containing result directories.
 %
 % [OUTPUT]
 % execution = The execution manifest.
 % dataset = The canonical archived dataset.
 % configuration = The archived canonical configuration.
 % results = A scalar structure containing the available family results.
-% execution_directory = The selected execution directory.
+% result_directory = The selected result directory.
 %
 % [NOTES]
 % The archived dataset is used regardless of the original dataset path.
 % No parallel computing resources are initialized or adjusted.
 
-function [execution,dataset,configuration,results,execution_directory] = load_execution(project_root,selector,result_directory)
+function [execution,dataset,configuration,results,result_directory] = load_execution(project_root,selector,output_directory)
 
     arguments
         project_root {must_be_path_text}
         selector {must_be_path_text}
-        result_directory {must_be_path_text}
+        output_directory {must_be_path_text}
     end
 
     selector = string(selector);
 
     if (selector == "latest")
-        parent = resolve_path(result_directory,project_root);
-        [execution_directory,execution] = select_latest(parent);
+        output_directory = resolve_path(output_directory,project_root);
+        [result_directory,execution] = select_latest(output_directory);
     else
-        execution_directory = resolve_path(selector,project_root);
-        execution = read_manifest(execution_directory);
+        result_directory = resolve_path(selector,project_root);
+        execution = read_manifest(result_directory);
     end
 
     if (execution.Status ~= "completed")
@@ -42,8 +42,8 @@ function [execution,dataset,configuration,results,execution_directory] = load_ex
         error('SystemicRisk:UnsupportedAnalysis','Only saved Component Measures executions have been migrated.');
     end
 
-    dataset = load_dataset(fullfile(execution_directory,'dataset.mat'));
-    configuration = load_configuration(project_root,fullfile(execution_directory,'configuration.json'));
+    dataset = load_dataset(fullfile(result_directory,'dataset.mat'));
+    configuration = load_configuration(project_root,fullfile(result_directory,'configuration.json'));
 
     names = fieldnames(configuration.Measures);
     enabled = false(size(names));
@@ -70,7 +70,7 @@ function [execution,dataset,configuration,results,execution_directory] = load_ex
         end
     end
 
-    result = read_container(fullfile(execution_directory,'component.mat'),'result');
+    result = read_container(fullfile(result_directory,'component.mat'),'result');
 
     if (~all(isfield(result,{'SchemaVersion','Family','ExecutionSerial','ExecutionDate','ResultDate'})) || ...
         ~isequal(result.SchemaVersion,1) || ~isequal(result.Family,"component") || ...
@@ -87,13 +87,13 @@ function [execution,dataset,configuration,results,execution_directory] = load_ex
 
 end
 
-function [directory,execution] = select_latest(parent)
+function [directory,execution] = select_latest(output_directory)
 
     directory = "";
     execution = [];
 
-    if (isfolder(parent))
-        entries = dir(parent);
+    if (isfolder(output_directory))
+        entries = dir(output_directory);
         entries = entries([entries.isdir]);
 
         for i = 1:numel(entries)
@@ -122,7 +122,7 @@ function [directory,execution] = select_latest(parent)
     end
 
     if (isempty(execution))
-        error('SystemicRisk:NoCompletedExecution','No completed execution was found in "%s".',parent);
+        error('SystemicRisk:NoCompletedExecution','No completed execution was found in "%s".',output_directory);
     end
 
 end

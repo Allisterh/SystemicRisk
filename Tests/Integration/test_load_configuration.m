@@ -26,8 +26,8 @@ function test_valid_configuration(test_case)
 
     configuration = load_source(test_case,test_case.TestData.Source);
     verifyEqual(test_case,configuration.Dataset,fullfile(test_case.TestData.Root,"Datasets","PreparedDataset.mat"));
-    verifyEqual(test_case,configuration.Output.ResultDirectory,fullfile(test_case.TestData.Root,"Results"));
-    verifyEqual(test_case,configuration.Analysis.ExecutionDirectory,"latest");
+    verifyEqual(test_case,configuration.Output.OutputDirectory,fullfile(test_case.TestData.Root,"Results"));
+    verifyEqual(test_case,configuration.Analysis.ResultDirectory,"latest");
     verifyTrue(test_case,configuration.Output.Save);
     verifyEqual(test_case,configuration.Execution.Mode,"parallel");
     verifyEqual(test_case,configuration.Execution.Workers,"auto");
@@ -226,9 +226,9 @@ end
 function test_json_string_content(test_case)
 
     value = 'example {"random_seed": [null]}';
-    source = replace_once(test_case.TestData.Source,'"execution_directory": "latest"',['"execution_directory": ' jsonencode(value)]);
+    source = replace_once(test_case.TestData.Source,'"result_directory": "latest"',['"result_directory": ' jsonencode(value)]);
     configuration = load_source(test_case,source);
-    verifyEqual(test_case,configuration.Analysis.ExecutionDirectory,fullfile(test_case.TestData.Root,string(value)));
+    verifyEqual(test_case,configuration.Analysis.ResultDirectory,fullfile(test_case.TestData.Root,string(value)));
 
 end
 
@@ -242,9 +242,9 @@ function test_workspace_only_execution(test_case)
 
 end
 
-function test_obsolete_output_fields(test_case)
+function test_obsolete_fields(test_case)
 
-    obsolete = {'result_prefix','save_mat','save_excel','template_directory','template_prefix','overwrite'};
+    obsolete = {'result_prefix','save_mat','save_excel','template_directory','template_prefix','overwrite','result_directory'};
 
     for i = 1:numel(obsolete)
         raw = jsondecode(test_case.TestData.Source);
@@ -256,18 +256,33 @@ function test_obsolete_output_fields(test_case)
     raw.analysis.result_serial = 'latest';
     verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:UnknownConfigurationField');
 
-end
-
-function test_execution_directory_paths(test_case)
+    raw = jsondecode(test_case.TestData.Source);
+    raw.analysis.execution_directory = 'latest';
+    verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:UnknownConfigurationField');
+    raw.analysis = rmfield(raw.analysis,'result_directory');
+    verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:MissingConfigurationField');
 
     raw = jsondecode(test_case.TestData.Source);
-    raw.analysis.execution_directory = 'Results/selected';
-    configuration = load_source(test_case,jsonencode(raw));
-    verifyEqual(test_case,configuration.Analysis.ExecutionDirectory,fullfile(test_case.TestData.Root,"Results","selected"));
+    raw.output.result_directory = raw.output.output_directory;
+    raw.output = rmfield(raw.output,'output_directory');
+    verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:MissingConfigurationField');
 
-    raw.analysis.execution_directory = fullfile(test_case.TestData.Root,"selected");
+end
+
+function test_directory_paths(test_case)
+
+    raw = jsondecode(test_case.TestData.Source);
+    raw.output.output_directory = 'Output/Results';
+    raw.analysis.result_directory = 'Results/selected';
     configuration = load_source(test_case,jsonencode(raw));
-    verifyEqual(test_case,configuration.Analysis.ExecutionDirectory,string(raw.analysis.execution_directory));
+    verifyEqual(test_case,configuration.Output.OutputDirectory,fullfile(test_case.TestData.Root,"Output","Results"));
+    verifyEqual(test_case,configuration.Analysis.ResultDirectory,fullfile(test_case.TestData.Root,"Results","selected"));
+
+    raw.output.output_directory = fullfile(test_case.TestData.Root,"output");
+    raw.analysis.result_directory = fullfile(test_case.TestData.Root,"selected");
+    configuration = load_source(test_case,jsonencode(raw));
+    verifyEqual(test_case,configuration.Output.OutputDirectory,string(raw.output.output_directory));
+    verifyEqual(test_case,configuration.Analysis.ResultDirectory,string(raw.analysis.result_directory));
 
 end
 

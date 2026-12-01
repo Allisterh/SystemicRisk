@@ -4,7 +4,7 @@ initialize();
 configuration_path = "configuration.json";
 configuration = load_configuration(project_root,configuration_path);
 
-[execution,dataset,archived_configuration,results,execution_directory] = load_execution(project_root,configuration.Analysis.ExecutionDirectory,configuration.Output.ResultDirectory);
+[execution,dataset,archived_configuration,results,result_directory] = load_execution(project_root,configuration.Analysis.ResultDirectory,configuration.Output.OutputDirectory);
 
 family_names = fieldnames(configuration.Measures);
 
