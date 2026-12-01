@@ -38,7 +38,7 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
     families = get_measure_families();
 
     if (~any(enabled) || ~all(ismember(family_names(enabled),{families.Name})))
-        error('SystemicRisk:UnsupportedExecution','Enable at least one migrated family (Component or Connectedness) and disable all unmigrated families.');
+        error('SystemicRisk:UnsupportedExecution','Enable at least one migrated family and disable all unmigrated families.');
     end
 
     families = families(ismember({families.Name},family_names(enabled)));

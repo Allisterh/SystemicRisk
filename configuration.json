@@ -39,8 +39,8 @@
       "surprise_quantile": 0.75
     },
     "connectedness": {
-      "enabled": true,
-      "analyze": true,
+      "enabled": false,
+      "analyze": false,
       "compare": false,
       "window_length": 252,
       "granger_significance": 0.05,
@@ -125,8 +125,8 @@
       "forecast_horizon": 4
     },
     "tail_dependence": {
-      "enabled": false,
-      "analyze": false,
+      "enabled": true,
+      "analyze": true,
       "compare": false,
       "window_length": 252,
       "tail_fraction": 0.1,

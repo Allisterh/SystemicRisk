@@ -43,8 +43,6 @@ end
 
 function [chi,chi_bar] = asymptotic_tail_dependence_internal(data,bw,tail,f,pt)
 
-    up = isempty(getCurrentTask());
-
     [t,n] = size(data);
 
     c = nchoosek(1:n,2);
@@ -61,40 +59,21 @@ function [chi,chi_bar] = asymptotic_tail_dependence_internal(data,bw,tail,f,pt)
 
     dc_results = cell(c_len,2);
 
-    if (up)
-        parfor k = 1:c_len
-            windows = extract_rolling_windows(dc{k,2},bw);
+    for k = 1:c_len
+        windows = extract_rolling_windows(dc{k,2},bw);
 
-            chi_k = zeros(t,1);
-            chibar_k = zeros(t,1);
+        chi_k = zeros(t,1);
+        chibar_k = zeros(t,1);
 
-            for w = 1:t
-                dc_kw = windows{w};
+        for w = 1:t
+            dc_kw = windows{w};
 
-                [chi_kw,chibar_kw] = calculate_coefficients(dc_kw,tail,f);
-                chi_k(w) = chi_kw;
-                chibar_k(w) = chibar_kw;
-            end
-
-            dc_results(k,:) = {(chi_k .* pt) (chibar_k .* pt)};
+            [chi_kw,chibar_kw] = calculate_coefficients(dc_kw,tail,f);
+            chi_k(w) = chi_kw;
+            chibar_k(w) = chibar_kw;
         end
-    else
-        for k = 1:c_len
-            windows = extract_rolling_windows(dc{k,2},bw);
 
-            chi_k = zeros(t,1);
-            chibar_k = zeros(t,1);
-
-            for w = 1:t
-                dc_kw = windows{w};
-
-                [chi_kw,chibar_kw] = calculate_coefficients(dc_kw,tail,f);
-                chi_k(w) = chi_kw;
-                chibar_k(w) = chibar_kw;
-            end
-
-            dc_results(k,:) = {(chi_k .* pt) (chibar_k .* pt)};
-        end
+        dc_results(k,:) = {(chi_k .* pt) (chibar_k .* pt)};
     end
 
     en = eye(n);
@@ -117,11 +96,11 @@ function [chi,chi_bar] = asymptotic_tail_dependence_internal(data,bw,tail,f,pt)
         nan_indices = isnan(data(i,:));
 
         if (any(nan_indices))
-            chi(nan_indices,:) = NaN;
-            chi(:,nan_indices) = NaN;
+            chi(nan_indices,:,i) = NaN;
+            chi(:,nan_indices,i) = NaN;
 
-            chi_bar(nan_indices,:) = NaN;
-            chi_bar(:,nan_indices) = NaN;
+            chi_bar(nan_indices,:,i) = NaN;
+            chi_bar(:,nan_indices,i) = NaN;
         end
     end
 

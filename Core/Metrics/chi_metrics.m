@@ -27,78 +27,42 @@ end
 
 function [achi,adr] = chi_metrics_internal(chi)
 
-    up = isempty(getCurrentTask());
-
     [n1,n2,t] = size(chi);
     n = min(n1,n2);
 
     achi = zeros(t,1);
     adr = zeros(t,1);
 
-    if (up)
-        parfor k = 1:t
-            chi_k = chi(:,:,k);
+    for k = 1:t
+        chi_k = chi(:,:,k);
 
-            adr_num = 0;
-            chi_sum = 0;
-            den = 0;
+        adr_num = 0;
+        chi_sum = 0;
+        den = 0;
 
-            for i = 1:n
-                for j = 1:n
-                    if (i == j)
-                        continue;
-                    end
-
-                    chi_kij = chi_k(i,j);
-
-                    if (isnan(chi_kij))
-                        continue;
-                    end
-
-                    if (chi_kij > 0)
-                        adr_num = adr_num + 1;
-                    end
-
-                    chi_sum = chi_sum + chi_kij;
-                    den = den + 1;
+        for i = 1:n
+            for j = 1:n
+                if (i == j)
+                    continue;
                 end
-            end
 
-            achi(k) = chi_sum / den;
-            adr(k) = adr_num / den;
-        end
-    else
-        for k = 1:t
-            chi_k = chi(:,:,k);
+                chi_kij = chi_k(i,j);
 
-            adr_num = 0;
-            chi_sum = 0;
-            den = 0;
-
-            for i = 1:n
-                for j = 1:n
-                    if (i == j)
-                        continue;
-                    end
-
-                    chi_kij = chi_k(i,j);
-
-                    if (isnan(chi_kij))
-                        continue;
-                    end
-
-                    if (chi_kij > 0)
-                        adr_num = adr_num + 1;
-                    end
-
-                    chi_sum = chi_sum + chi_kij;
-                    den = den + 1;
+                if (isnan(chi_kij))
+                    continue;
                 end
-            end
 
-            achi(k) = chi_sum / den;
-            adr(k) = adr_num / den;
+                if (chi_kij > 0)
+                    adr_num = adr_num + 1;
+                end
+
+                chi_sum = chi_sum + chi_kij;
+                den = den + 1;
+            end
         end
+
+        achi(k) = chi_sum / den;
+        adr(k) = adr_num / den;
     end
 
 end
