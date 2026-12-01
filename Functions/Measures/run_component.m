@@ -24,19 +24,40 @@ function [result,stopped] = run_component(dataset,configuration,pool)
 
     settings = configuration.Measures.Component;
     execution = configuration.Execution;
+    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow,execution);
 
-    ds = prepare_dataset(dataset,settings,configuration.Analysis.SmoothingWindow);
+    result = [];
+    [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating component measures...');
+    [task_results,stopped] = execute_family_tasks(@compute_task,task_arguments,execution.Mode,pool,bar,[0 1]);
+
+    if (stopped)
+        return;
+    end
+
+    stopped = update_family_progress(bar,1,'Finalizing component measures...');
+
+    if (stopped)
+        return;
+    end
+
+    assembled = finalize(ds,task_results);
+    stopped = update_family_progress(bar);
+
+    if (stopped)
+        return;
+    end
+
+    result = assembled;
+
+end
+
+function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window,execution)
+
+    ds = prepare_dataset(dataset,settings,smoothing_window);
     ds = initialize(ds,settings.WindowLength,settings.CATFINConfidenceLevel,...
         settings.CATFINDecayFactor,settings.CATFINGPDThreshold,settings.AbsorptionFraction);
 
-    result = [];
-    stopped = false;
     t = ds.T;
-
-    if ((execution.Mode == "serial" && ~isempty(pool)) || (execution.Mode == "parallel" && isempty(pool)))
-        error('SystemicRisk:InvalidExecutionPool','The supplied pool does not match the configured execution mode.');
-    end
-
     windows_rf = extract_rolling_windows(ds.Returns,ds.BW);
     windows_rp = extract_rolling_windows(ds.CATFINReturns,ds.BW);
 
@@ -48,119 +69,13 @@ function [result,stopped] = run_component(dataset,configuration,pool)
         end
     end
 
-    bar = [];
+    ds.PCAObservationIndices = extract_rolling_windows((1:t).',ds.BW);
+    ds.PCAFirmIndices = cellfun(@(window)find(~any(isnan(window),1)),windows_rf,'UniformOutput',false);
+    task_arguments = cell(t,1);
 
-    if (execution.ShowProgress)
-        bar = waitbar(0,'Calculating component measures...','CreateCancelBtn',@(src,event)setappdata(gcbf(),'Stop',true));
-        setappdata(bar,'Stop',false);
-        cleanup_bar = onCleanup(@()close_progress(bar));
+    for i = 1:t
+        task_arguments{i} = {windows_rf{i},windows_rp{i},ds.A,ds.G,ds.U,ds.F,execution.RandomSeed,i};
     end
-
-    futures_results = cell(t,1);
-
-    if (execution.Mode == "serial")
-        for i = 1:t
-            if (is_cancelled(bar))
-                stopped = true;
-                return;
-            end
-
-            futures_results{i} = main_loop(windows_rf{i},windows_rp{i},ds.A,ds.G,ds.U,ds.F,execution.RandomSeed,i);
-
-            if (~isempty(bar) && isgraphics(bar))
-                waitbar(i / t,bar);
-            end
-        end
-    else
-        futures = parallel.FevalFuture.empty(1,0);
-
-        try
-            for i = 1:t
-                if (~isempty(bar))
-                    drawnow limitrate;
-                end
-
-                if (is_cancelled(bar))
-                    if (~isempty(futures))
-                        cancel(futures);
-                    end
-
-                    stopped = true;
-                    return;
-                end
-
-                futures(i) = parfeval(pool,@main_loop,1,windows_rf{i},windows_rp{i},ds.A,ds.G,ds.U,ds.F,execution.RandomSeed,i);
-            end
-
-            completed = 0;
-
-            while (completed < t)
-                if (is_cancelled(bar))
-                    if (~isempty(futures))
-                        cancel(futures);
-                    end
-
-                    stopped = true;
-                    return;
-                end
-
-                [future_index,value] = fetchNext(futures,0.2);
-
-                if (~isempty(future_index))
-                    futures_results{future_index} = value;
-                    completed = completed + 1;
-                end
-
-                if (~isempty(bar) && isgraphics(bar))
-                    waitbar(completed / t,bar);
-                end
-            end
-        catch exception
-            if (~isempty(futures))
-                cancel(futures);
-            end
-
-            rethrow(exception);
-        end
-    end
-
-    if (is_cancelled(bar))
-        stopped = true;
-        return;
-    end
-
-    if (~isempty(bar) && isgraphics(bar))
-        waitbar(1,bar,'Finalizing component measures...');
-    end
-
-    ds = finalize(ds,futures_results);
-
-    if (is_cancelled(bar))
-        stopped = true;
-        return;
-    end
-
-    close_progress(bar);
-
-    result = struct();
-    result.TailProbability = ds.A;
-    result.AbsorptionRatio = ds.Indicators(:,1);
-    result.CATFIN = ds.Indicators(:,2);
-    result.CorrelationSurprise = ds.Indicators(:,3);
-    result.TurbulenceIndex = ds.Indicators(:,4);
-    result.CATFINReturns = ds.CATFINReturns;
-    result.CATFINVaRs = ds.CATFINVaRs;
-    result.CATFINFirstCoefficients = ds.CATFINFirstCoefficients;
-    result.CATFINFirstExplained = ds.CATFINFirstExplained;
-    result.CATFINPCAIndices = find(~any(isnan(ds.CATFINVaRs),1));
-    result.PCACoefficients = ds.PCACoefficients;
-    result.PCAExplained = ds.PCAExplained;
-    result.PCAScores = ds.PCAScores;
-    result.PCAObservationIndices = extract_rolling_windows((1:t).',ds.BW);
-    result.PCAFirmIndices = cellfun(@(window)find(~any(isnan(window),1)),windows_rf,'UniformOutput',false);
-    result.PCACoefficientsOverall = ds.PCACoefficientsOverall;
-    result.PCAExplainedOverall = ds.PCAExplainedOverall;
-    result.PCAScoresOverall = ds.PCAScoresOverall;
 
 end
 
@@ -183,27 +98,11 @@ function ds = prepare_dataset(dataset,settings,smoothing_window)
 
     % Preserve the legacy Component policy: exclude defaulted observations
     % from the default date onwards, without modifying the input dataset.
-    offsets = NaN(1,n);
-    [present,indices] = ismember(dataset.DefaultDates,dataset.Dates);
-    offsets(present) = indices(present);
+    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
     ds.Returns = distress_data(dataset.Returns,offsets);
 
     if (any(all(isnan(ds.Returns),2)) || any(all(isnan(ds.Returns),1)))
         error('SystemicRisk:InvalidComponentDataset','The legacy Component runner requires at least one usable return per date and per firm.');
-    end
-
-end
-
-function stopped = is_cancelled(bar)
-
-    stopped = ~isempty(bar) && (~isgraphics(bar) || isequal(getappdata(bar,'Stop'),true));
-
-end
-
-function close_progress(bar)
-
-    if (~isempty(bar) && isgraphics(bar))
-        delete(bar);
     end
 
 end
@@ -243,7 +142,7 @@ function ds = initialize(ds,bw,k,g,u,f)
 
 end
 
-function window_results = main_loop(rf,rp,a,g,u,f,seed,window_index)
+function window_results = compute_task(rf,rp,a,g,u,f,seed,window_index)
 
     % Independent per-window substreams make random perturbations independent
     % of worker scheduling and preserve the calling worker's stream.
@@ -270,7 +169,7 @@ function window_results = main_loop(rf,rp,a,g,u,f,seed,window_index)
 
 end
 
-function ds = finalize(ds,results)
+function result = finalize(ds,results)
 
     t = ds.T;
 
@@ -304,5 +203,26 @@ function ds = finalize(ds,results)
     ds.PCACoefficientsOverall = coefficients;
     ds.PCAExplainedOverall = explained;
     ds.PCAScoresOverall = scores;
+
+    result = struct();
+    result.TailProbability = ds.A;
+    result.AbsorptionRatio = ds.Indicators(:,1);
+    result.CATFIN = ds.Indicators(:,2);
+    result.CorrelationSurprise = ds.Indicators(:,3);
+    result.TurbulenceIndex = ds.Indicators(:,4);
+    result.CATFINReturns = ds.CATFINReturns;
+    result.CATFINVaRs = ds.CATFINVaRs;
+    result.CATFINFirstCoefficients = ds.CATFINFirstCoefficients;
+    result.CATFINFirstExplained = ds.CATFINFirstExplained;
+    result.CATFINPCAIndices = find(~any(isnan(ds.CATFINVaRs),1));
+    result.PCACoefficients = ds.PCACoefficients;
+    result.PCAExplained = ds.PCAExplained;
+    result.PCAScores = ds.PCAScores;
+    result.PCAObservationIndices = ds.PCAObservationIndices;
+    result.PCAFirmIndices = ds.PCAFirmIndices;
+    result.PCACoefficientsOverall = ds.PCACoefficientsOverall;
+    result.PCAExplainedOverall = ds.PCAExplainedOverall;
+    result.PCAScoresOverall = ds.PCAScoresOverall;
+
 
 end

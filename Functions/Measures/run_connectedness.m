@@ -25,23 +25,46 @@ function [result,stopped] = run_connectedness(dataset,configuration,pool)
 
     settings = configuration.Measures.Connectedness;
     execution = configuration.Execution;
+    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow);
+
+    result = [];
+    [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating connectedness measures...');
+    [task_results,stopped] = execute_family_tasks(@compute_task,task_arguments,execution.Mode,pool,bar,[0 1]);
+
+    if (stopped)
+        return;
+    end
+
+    stopped = update_family_progress(bar,1,'Finalizing connectedness measures...');
+
+    if (stopped)
+        return;
+    end
+
+    assembled = finalize(ds,task_results);
+    stopped = update_family_progress(bar);
+
+    if (stopped)
+        return;
+    end
+
+    result = assembled;
+
+end
+
+function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window)
+
     [t,n] = size(dataset.Returns);
 
     if (n < 2 || t <= settings.WindowLength)
         error('SystemicRisk:InvalidConnectednessDataset','The legacy Connectedness runner requires at least two firms and more observations than its rolling window length.');
     end
 
-    if (settings.Analyze && configuration.Analysis.SmoothingWindow > t)
+    if (settings.Analyze && smoothing_window > t)
         error('SystemicRisk:InvalidConnectednessDataset','The smoothing window must not exceed the number of observations.');
     end
 
-    if ((execution.Mode == "serial" && ~isempty(pool)) || (execution.Mode == "parallel" && isempty(pool)))
-        error('SystemicRisk:InvalidExecutionPool','The supplied pool does not match the configured execution mode.');
-    end
-
-    offsets = NaN(1,n);
-    [present,indices] = ismember(dataset.DefaultDates,dataset.Dates);
-    offsets(present) = indices(present);
+    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
     returns = distress_data(dataset.Returns,offsets);
     windows = extract_rolling_windows(returns,settings.WindowLength);
     observation_indices = extract_rolling_windows((1:t).',settings.WindowLength);
@@ -59,125 +82,21 @@ function [result,stopped] = run_connectedness(dataset,configuration,pool)
         single_group = g == 1;
     end
 
-    result = [];
-    stopped = false;
-    bar = [];
+    ds = struct();
+    ds.T = t;
+    ds.N = n;
+    ds.ObservationIndices = observation_indices;
+    task_arguments = cell(t,1);
 
-    if (execution.ShowProgress)
-        bar = waitbar(0,'Calculating connectedness measures...','CreateCancelBtn',@(src,event)setappdata(gcbf(),'Stop',true));
-        setappdata(bar,'Stop',false);
-        cleanup_bar = onCleanup(@()close_progress(bar));
-    end
-
-    futures_results = cell(t,1);
-    sst = settings.GrangerSignificance;
-    rp = settings.RobustPValues;
-
-    if (execution.Mode == "serial")
-        for i = 1:t
-            if (is_cancelled(bar))
-                stopped = true;
-                return;
-            end
-
-            futures_results{i} = main_loop(windows{i},sst,rp,order,gd,single_group);
-
-            if (~isempty(bar) && isgraphics(bar))
-                waitbar(i / t,bar);
-            end
-        end
-    else
-        futures = parallel.FevalFuture.empty(1,0);
-
-        try
-            for i = 1:t
-                if (~isempty(bar))
-                    drawnow limitrate;
-                end
-
-                if (is_cancelled(bar))
-                    if (~isempty(futures))
-                        cancel(futures);
-                    end
-
-                    stopped = true;
-                    return;
-                end
-
-                futures(i) = parfeval(pool,@main_loop,1,windows{i},sst,rp,order,gd,single_group);
-            end
-
-            completed = 0;
-
-            while (completed < t)
-                if (is_cancelled(bar))
-                    if (~isempty(futures))
-                        cancel(futures);
-                    end
-
-                    stopped = true;
-                    return;
-                end
-
-                [future_index,value] = fetchNext(futures,0.2);
-
-                if (~isempty(future_index))
-                    futures_results{future_index} = value;
-                    completed = completed + 1;
-                end
-
-                if (~isempty(bar) && isgraphics(bar))
-                    waitbar(completed / t,bar);
-                end
-            end
-        catch exception
-            if (~isempty(futures))
-                cancel(futures);
-            end
-
-            rethrow(exception);
-        end
-    end
-
-    if (is_cancelled(bar))
-        stopped = true;
-        return;
-    end
-
-    if (~isempty(bar) && isgraphics(bar))
-        waitbar(1,bar,'Finalizing connectedness measures...');
-    end
-
-    assembled = finalize(futures_results,t,n);
-    assembled.ObservationIndices = observation_indices;
-
-    if (is_cancelled(bar))
-        stopped = true;
-        return;
-    end
-
-    close_progress(bar);
-    result = assembled;
-
-end
-
-function stopped = is_cancelled(bar)
-
-    stopped = ~isempty(bar) && (~isgraphics(bar) || isequal(getappdata(bar,'Stop'),true));
-
-end
-
-function close_progress(bar)
-
-    if (~isempty(bar) && isgraphics(bar))
-        delete(bar);
+    for i = 1:t
+        task_arguments{i} = {windows{i},settings.GrangerSignificance,settings.RobustPValues,order,gd,single_group};
     end
 
 end
 
 %% PROCESS
 
-function window_results = main_loop(r,sst,rp,order,gd,single_group)
+function window_results = compute_task(r,sst,rp,order,gd,single_group)
 
     window_results = struct();
 
@@ -213,7 +132,10 @@ function window_results = main_loop(r,sst,rp,order,gd,single_group)
 
 end
 
-function result = finalize(results,t,n)
+function result = finalize(ds,results)
+
+    t = ds.T;
+    n = ds.N;
 
     result = struct();
     result.DCI = NaN(t,1);
@@ -263,5 +185,7 @@ function result = finalize(results,t,n)
     result.AverageDegrees = deg;
     result.AverageDegreesIn = deg_in;
     result.AverageDegreesOut = deg_out;
+
+    result.ObservationIndices = ds.ObservationIndices;
 
 end
