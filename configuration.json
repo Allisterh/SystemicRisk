@@ -39,8 +39,8 @@
       "surprise_quantile": 0.75
     },
     "connectedness": {
-      "enabled": false,
-      "analyze": false,
+      "enabled": true,
+      "analyze": true,
       "compare": false,
       "window_length": 252,
       "granger_significance": 0.05,

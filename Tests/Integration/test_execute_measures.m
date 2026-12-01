@@ -9,6 +9,7 @@ function setupOnce(test_case)
     root = string(fileparts(fileparts(fileparts(mfilename('fullpath')))));
     paths = {
         fullfile(root,'Core','Metrics')
+        fullfile(root,'Core','Models')
         fullfile(root,'Core','Utilities')
         fullfile(root,'Functions','Data')
         fullfile(root,'Functions','Measures')
@@ -55,7 +56,7 @@ end
 function test_unmigrated_family(test_case)
 
     configuration = test_case.TestData.Configuration;
-    configuration.Measures.Connectedness.Enabled = true;
+    configuration.Measures.Spillover.Enabled = true;
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:UnsupportedExecution');
     verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
 
@@ -275,6 +276,162 @@ function test_cancelled_execution(test_case)
 
 end
 
+function test_connectedness_execution_round_trip(test_case)
+
+    configuration = install_connectedness_dataset(test_case,false);
+    dataset = test_case.TestData.Dataset;
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Connectedness'});
+    verifyTrue(test_case,isfile(fullfile(directory,'connectedness.mat')));
+    verifyFalse(test_case,isfile(fullfile(directory,'component.mat')));
+    result = results.Connectedness;
+    settings = configuration.Measures.Connectedness;
+    returns = dataset.Returns;
+    returns(12:end,3) = NaN;
+    windows = extract_rolling_windows(returns,settings.WindowLength);
+    cross_group = dataset.Groups.Membership(:) ~= dataset.Groups.Membership;
+
+    for i = 1:numel(windows)
+        am = causal_adjacency(windows{i},settings.GrangerSignificance,settings.RobustPValues);
+        verifyEqual(test_case,result.AdjacencyMatrices{i},am);
+        verifyEqual(test_case,result.DCI(i),sum(am(:)) / 6);
+        verifyEqual(test_case,result.ConnectionsInOut(i),sum(am(:)) / 2);
+        verifyEqual(test_case,result.ConnectionsInOutOther(i),sum(am(cross_group)) / 3);
+    end
+
+    verifyEqual(test_case,result.ObservationIndices,extract_rolling_windows((1:22).',settings.WindowLength));
+    verifyEqual(test_case,load_dataset(configuration.Dataset),dataset);
+    verifyEqual(test_case,read_bytes(fullfile(directory,'dataset.mat')),read_bytes(configuration.Dataset));
+    verifyEqual(test_case,read_bytes(fullfile(directory,'configuration.json')),read_bytes(test_case.TestData.Path));
+    delete(configuration.Dataset);
+    delete(test_case.TestData.Path);
+    [manifest,archived_dataset,archived_configuration,loaded] = load_execution(test_case.TestData.Root,"latest",configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.ExpectedFamilies,"connectedness");
+    verifyEqual(test_case,manifest.CompletedFamilies,"connectedness");
+    verifyEqual(test_case,manifest.Status,"completed");
+    verifyEqual(test_case,archived_dataset,dataset);
+    verifyEqual(test_case,archived_configuration,configuration);
+    verifyTrue(test_case,isequaln(loaded,results));
+
+    result.AdjacencyMatrices{1} = zeros(2);
+    save(fullfile(directory,'connectedness.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidConnectednessResult');
+
+end
+
+function test_connectedness_group_delimiter(test_case)
+
+    am = [0 1 1 0;0 0 0 1;0 1 0 1;0 0 0 0];
+    [dci,cio,cioo] = connectedness_metrics(am,2);
+    verifyEqual(test_case,dci,5 / 12);
+    verifyEqual(test_case,cio,5 / 3);
+    verifyEqual(test_case,cioo,3 / 4);
+
+end
+
+function test_connectedness_group_availability(test_case)
+
+    configuration = install_connectedness_dataset(test_case,false);
+    configuration.Output.Save = false;
+    dataset = test_case.TestData.Dataset;
+    dataset = rmfield(dataset,'Groups');
+    [result,stopped] = run_connectedness(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifyTrue(test_case,all(isnan(result.ConnectionsInOutOther)));
+    dataset.Groups = struct('Names',"Group A",'ShortNames',"GA",'Membership',[1 1 1]);
+    [result_single,stopped] = run_connectedness(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifyEqual(test_case,result_single.ConnectionsInOutOther,zeros(22,1));
+    verifyEqual(test_case,result_single.AdjacencyMatrices,result.AdjacencyMatrices);
+
+end
+
+function test_connectedness_workspace_only(test_case)
+
+    configuration = install_connectedness_dataset(test_case,false);
+    raw = test_case.TestData.Raw;
+    raw.output.save = false;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,directory,"");
+    verifyEqual(test_case,fieldnames(results),{'Connectedness'});
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+
+end
+
+function test_multi_family_execution(test_case)
+
+    [~,fixture_result] = install_component_fixture(test_case,false);
+    configuration = install_connectedness_dataset(test_case,true);
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Component';'Connectedness'});
+    verifyTrue(test_case,isfile(fullfile(directory,'component.mat')));
+    verifyTrue(test_case,isfile(fullfile(directory,'connectedness.mat')));
+    verifyEqual(test_case,results.Component.AbsorptionRatio,fixture_result.AbsorptionRatio);
+    verifyEqual(test_case,results.Component.ExecutionSerial,results.Connectedness.ExecutionSerial);
+    verifyEqual(test_case,results.Component.ExecutionDate,results.Connectedness.ExecutionDate);
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.ExpectedFamilies,["component","connectedness"]);
+    verifyEqual(test_case,manifest.CompletedFamilies,manifest.ExpectedFamilies);
+    verifyEqual(test_case,manifest.Status,"completed");
+    verifyTrue(test_case,isequaln(loaded,results));
+    result = results.Connectedness;
+    result.ExecutionSerial = "0123456789abcdef0123456789abcdef";
+    save(fullfile(directory,'connectedness.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidExecution');
+    delete(fullfile(directory,'connectedness.mat'));
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidExecution');
+
+end
+
+function test_multi_family_failure(test_case)
+
+    install_component_fixture(test_case,false);
+    install_connectedness_dataset(test_case,true);
+    raw = test_case.TestData.Raw;
+    raw.measures.connectedness.window_length = 252;
+    configuration = write_configuration(test_case,raw);
+    verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:InvalidConnectednessDataset');
+    entries = dir(fullfile(configuration.Output.OutputDirectory,'*','execution.mat'));
+    assertEqual(test_case,numel(entries),1);
+    directory = string(entries(1).folder);
+    contents = load(fullfile(directory,'execution.mat'),'execution');
+    verifyEqual(test_case,contents.execution.Status,"failed");
+    verifyEqual(test_case,contents.execution.ExpectedFamilies,["component","connectedness"]);
+    verifyEqual(test_case,contents.execution.CompletedFamilies,"component");
+    verifyTrue(test_case,isfile(fullfile(directory,'component.mat')));
+    verifyFalse(test_case,isfile(fullfile(directory,'connectedness.mat')));
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,"latest",configuration.Output.OutputDirectory),'SystemicRisk:NoCompletedExecution');
+
+end
+
+function test_multi_family_cancellation(test_case)
+
+    install_component_fixture(test_case,false);
+    configuration = install_connectedness_dataset(test_case,true);
+    stub_directory = fullfile(test_case.TestData.Root,'connectedness_stub');
+    mkdir(stub_directory);
+    stub_path = fullfile(stub_directory,'run_connectedness.m');
+    file_id = fopen(stub_path,'wt');
+    assert(file_id ~= -1);
+    cleanup = onCleanup(@()fclose(file_id));
+    fprintf(file_id,'function [result,stopped] = run_connectedness(~,~,~)\n    result = [];\n    stopped = true;\nend\n');
+    clear cleanup;
+    test_case.applyFixture(matlab.unittest.fixtures.PathFixture(stub_directory));
+    clear run_connectedness;
+    test_case.addTeardown(@()clear_connectedness_runner());
+    assertEqual(test_case,string(which('run_connectedness')),stub_path);
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,fieldnames(results),{'Component'});
+    contents = load(fullfile(directory,'execution.mat'),'execution');
+    verifyEqual(test_case,contents.execution.Status,"cancelled");
+    verifyEqual(test_case,contents.execution.CompletedFamilies,"component");
+    verifyTrue(test_case,isfile(fullfile(directory,'component.mat')));
+    verifyFalse(test_case,isfile(fullfile(directory,'connectedness.mat')));
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,"latest",configuration.Output.OutputDirectory),'SystemicRisk:NoCompletedExecution');
+
+end
+
 function [results,directory] = execute(test_case,configuration)
 
     [results,directory] = execute_measures(configuration,test_case.TestData.Dataset,test_case.TestData.Root,test_case.TestData.Path);
@@ -352,8 +509,36 @@ function [configuration,result] = install_component_fixture(test_case,stopped)
 
 end
 
+function configuration = install_connectedness_dataset(test_case,component)
+
+    raw = test_case.TestData.Raw;
+    raw.measures.component.enabled = component;
+    raw.measures.component.analyze = false;
+    raw.measures.connectedness.enabled = true;
+    raw.measures.connectedness.analyze = false;
+    raw.measures.connectedness.window_length = 21;
+    test_case.TestData.Raw = raw;
+    configuration = write_configuration(test_case,raw);
+
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = datetime(2020,1,(1:22).');
+    stream = RandStream('mt19937ar','Seed',23);
+    dataset.Returns = 0.01 .* randn(stream,22,3);
+    dataset.DefaultDates(3) = dataset.Dates(12);
+    dataset.Groups = struct('Names',["Group A";"Group B"],'ShortNames',["GA";"GB"],'Membership',[1 2 1]);
+    save(configuration.Dataset,'dataset');
+    test_case.TestData.Dataset = load_dataset(configuration.Dataset);
+
+end
+
 function clear_runner()
 
     clear run_component;
+
+end
+
+function clear_connectedness_runner()
+
+    clear run_connectedness;
 
 end

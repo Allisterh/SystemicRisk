@@ -32,8 +32,6 @@ end
 
 function am = causal_adjacency_internal(r,sst,rp)
 
-    up = isempty(getCurrentTask());
-
     n = size(r,2);
 
     nan_indices = any(isnan(r),1);
@@ -56,24 +54,12 @@ function am = causal_adjacency_internal(r,sst,rp)
     pvals = zeros(k,1);
 
     if (rp)
-        if (up)
-            parfor y = 1:k
-                [~,pvals(y)] = linear_granger_causality(r_in{y},r_out{y});
-            end
-        else
-            for y = 1:k
-                [~,pvals(y)] = linear_granger_causality(r_in{y},r_out{y});
-            end
+        for y = 1:k
+            [~,pvals(y)] = linear_granger_causality(r_in{y},r_out{y});
         end
     else
-        if (up)
-            parfor y = 1:k
-                [pvals(y),~] = linear_granger_causality(r_in{y},r_out{y});
-            end
-        else
-            for y = 1:k
-                [pvals(y),~] = linear_granger_causality(r_in{y},r_out{y});
-            end
+        for y = 1:k
+            [pvals(y),~] = linear_granger_causality(r_in{y},r_out{y});
         end
     end
 

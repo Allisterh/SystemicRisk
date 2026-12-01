@@ -38,8 +38,10 @@ function [execution,dataset,configuration,results,result_directory] = load_execu
         error('SystemicRisk:IncompleteExecution','The selected execution has not completed successfully.');
     end
 
-    if (~isequal(execution.ExpectedFamilies,"component"))
-        error('SystemicRisk:UnsupportedAnalysis','Only saved Component Measures executions have been migrated.');
+    families = get_measure_families();
+
+    if (~all(ismember(execution.ExpectedFamilies,[families.Identifier])))
+        error('SystemicRisk:UnsupportedAnalysis','The selected execution contains an unmigrated measure family.');
     end
 
     dataset = load_dataset(fullfile(result_directory,'dataset.mat'));
@@ -52,7 +54,13 @@ function [execution,dataset,configuration,results,result_directory] = load_execu
         enabled(i) = configuration.Measures.(names{i}).Enabled;
     end
 
-    if (~isequal(names(enabled),{'Component'}) || configuration.Comparison.Enabled || ~configuration.Output.Save)
+    if (~all(ismember(names(enabled),{families.Name})) || configuration.Comparison.Enabled || ~configuration.Output.Save)
+        error('SystemicRisk:InvalidExecution','The archived configuration does not match the execution manifest.');
+    end
+
+    families = families(ismember({families.Name},names(enabled)));
+
+    if (~isequal([families.Identifier],execution.ExpectedFamilies))
         error('SystemicRisk:InvalidExecution','The archived configuration does not match the execution manifest.');
     end
 
@@ -70,20 +78,25 @@ function [execution,dataset,configuration,results,result_directory] = load_execu
         end
     end
 
-    result = read_container(fullfile(result_directory,'component.mat'),'result');
+    results = struct();
 
-    if (~all(isfield(result,{'SchemaVersion','Family','ExecutionSerial','ExecutionDate','ResultDate'})) || ...
-        ~isequal(result.SchemaVersion,1) || ~isequal(result.Family,"component") || ...
-        ~isequal(result.ExecutionSerial,execution.ExecutionSerial) || ~is_zoned_date(result.ExecutionDate,false) || ...
-        ~isequal(result.ExecutionDate,execution.ExecutionDate) || ...
-        ~strcmp(result.ExecutionDate.TimeZone,execution.ExecutionDate.TimeZone) || ...
-        ~is_zoned_date(result.ResultDate,false) || ~strcmp(result.ResultDate.TimeZone,execution.ExecutionDate.TimeZone) || ...
-        result.ResultDate < execution.ExecutionDate || result.ResultDate > execution.ExecutionEndDate)
-        error('SystemicRisk:InvalidExecution','The Component result does not match the selected execution manifest.');
+    for i = 1:numel(families)
+        family = families(i);
+        result = read_container(fullfile(result_directory,family.Identifier + ".mat"),'result');
+
+        if (~all(isfield(result,{'SchemaVersion','Family','ExecutionSerial','ExecutionDate','ResultDate'})) || ...
+            ~isequal(result.SchemaVersion,1) || ~isequal(result.Family,family.Identifier) || ...
+            ~isequal(result.ExecutionSerial,execution.ExecutionSerial) || ~is_zoned_date(result.ExecutionDate,false) || ...
+            ~isequal(result.ExecutionDate,execution.ExecutionDate) || ...
+            ~strcmp(result.ExecutionDate.TimeZone,execution.ExecutionDate.TimeZone) || ...
+            ~is_zoned_date(result.ResultDate,false) || ~strcmp(result.ResultDate.TimeZone,execution.ExecutionDate.TimeZone) || ...
+            result.ResultDate < execution.ExecutionDate || result.ResultDate > execution.ExecutionEndDate)
+            error('SystemicRisk:InvalidExecution','The %s result does not match the selected execution manifest.',family.Name);
+        end
+
+        family.Validate(result,dataset,configuration.Measures.(family.Name));
+        results.(family.Name) = result;
     end
-
-    validate_component_result(result,dataset,configuration.Measures.Component);
-    results = struct('Component',result);
 
 end
 
@@ -149,6 +162,10 @@ function execution = read_manifest(directory)
         valid = isnat(execution.ExecutionEndDate);
     else
         valid = ~isnat(execution.ExecutionEndDate) && execution.ExecutionEndDate >= execution.ExecutionDate;
+    end
+
+    if (~isempty(execution.CompletedFamilies))
+        valid = valid && isequal(execution.CompletedFamilies,execution.ExpectedFamilies(1:numel(execution.CompletedFamilies)));
     end
 
     if (execution.Status == "completed")

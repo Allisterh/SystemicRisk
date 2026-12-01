@@ -92,8 +92,8 @@ function [am,gd] = validate_input(am,gd)
     end
 
     if (~isempty(gd))
-        if (~isvector(gd) || (numel(gd) < 2))
-            error('The value of ''gd'' is invalid. Expected input to be a vector containing at least 2 elements.');
+        if (~isvector(gd) || any(gd >= size(am,1)))
+            error('The value of ''gd'' is invalid. Expected input to be a vector of valid group delimiters.');
         end
 
         gd = gd(:);

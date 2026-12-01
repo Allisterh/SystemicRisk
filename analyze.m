@@ -5,13 +5,20 @@ configuration = load_configuration(project_root,configuration_path);
 
 [execution,dataset,archived_configuration,results,result_directory] = load_execution(project_root,configuration.Analysis.ResultDirectory,configuration.Output.OutputDirectory);
 
+families = get_measure_families();
 family_names = fieldnames(configuration.Measures);
 
 for i = 1:numel(family_names)
-    family = family_names{i};
+    family_name = family_names{i};
 
-    if (~strcmp(family,'Component') && configuration.Measures.(family).Analyze)
-        error('SystemicRisk:UnsupportedAnalysis','Only saved Component Measures analysis has been migrated.');
+    if (configuration.Measures.(family_name).Analyze)
+        if (~ismember(family_name,{families.Name}))
+            error('SystemicRisk:UnsupportedAnalysis','The requested measure family has not yet been migrated.');
+        end
+
+        if (~isfield(results,family_name))
+            error('SystemicRisk:MissingResult','The selected execution does not contain a %s result.',family_name);
+        end
     end
 end
 
@@ -19,12 +26,12 @@ if (configuration.Comparison.Analyze || configuration.Analysis.Dataset)
     error('SystemicRisk:UnsupportedAnalysis','Saved comparison and dataset analysis have not yet been migrated.');
 end
 
-if (configuration.Measures.Component.Analyze)
-    if (~isfield(results,'Component'))
-        error('SystemicRisk:MissingResult','The selected execution does not contain a Component result.');
-    end
+for i = 1:numel(families)
+    family = families(i);
 
-    analyze_component_result(results.Component,dataset,archived_configuration.Measures.Component,configuration.Analysis.SmoothingWindow);
+    if (configuration.Measures.(family.Name).Analyze)
+        family.Analyze(results.(family.Name),dataset,archived_configuration.Measures.(family.Name),configuration.Analysis.SmoothingWindow);
+    end
 end
 
-clear family_names family i;
+clear families family_names family_name family i;

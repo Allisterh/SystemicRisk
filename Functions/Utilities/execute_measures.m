@@ -11,9 +11,10 @@
 % result_directory = The directory containing saved results, or an empty string.
 %
 % [NOTES]
-% Only Component Measures is migrated in this increment.
+% Migrated families execute sequentially with a shared execution identity and pool.
 % Each saved execution owns a new directory; existing directories are never reused.
 % Saved inputs are checked against the loaded inputs before computation.
+% Cancellation preserves earlier completed family results; failure is rethrown.
 
 function [results,result_directory] = execute_measures(configuration,dataset,project_root,configuration_path)
 
@@ -34,9 +35,13 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
         enabled(i) = configuration.Measures.(family_names{i}).Enabled;
     end
 
-    if (~isequal(family_names(enabled),{'Component'}))
-        error('SystemicRisk:UnsupportedExecution','This migration increment supports only Component Measures. Enable Component and disable all other measure families.');
+    families = get_measure_families();
+
+    if (~any(enabled) || ~all(ismember(family_names(enabled),{families.Name})))
+        error('SystemicRisk:UnsupportedExecution','Enable at least one migrated family (Component or Connectedness) and disable all unmigrated families.');
     end
+
+    families = families(ismember({families.Name},family_names(enabled)));
 
     if (configuration.Comparison.Enabled || configuration.Analysis.Dataset)
         error('SystemicRisk:UnsupportedExecution','Comparison and dataset analysis have not yet been migrated to the canonical workflow.');
@@ -53,7 +58,7 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
     execution.ExecutionDate = datetime('now','TimeZone','local');
     execution.ExecutionEndDate = NaT('TimeZone',execution.ExecutionDate.TimeZone);
     execution.Status = "running";
-    execution.ExpectedFamilies = "component";
+    execution.ExpectedFamilies = [families.Identifier];
     execution.CompletedFamilies = strings(1,0);
     execution.MATLABRelease = string(version('-release'));
 
@@ -112,58 +117,68 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
             write_manifest(result_directory,execution);
         end
 
-        [family_result,stopped] = run_component(dataset,configuration,pool);
+        for i = 1:numel(families)
+            family = families(i);
+            [family_result,stopped] = family.Run(dataset,configuration,pool);
 
-        if (stopped)
-            execution.Status = "cancelled";
-            execution.ExecutionEndDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
+            if (stopped)
+                execution.Status = "cancelled";
+                execution.ExecutionEndDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
+
+                if (output.Save)
+                    write_manifest(result_directory,execution);
+                end
+
+                warning('MATLAB:SystemicRisk','%s Measures execution was cancelled.',family.Name);
+                return;
+            end
+
+            result = struct();
+            result.SchemaVersion = 1;
+            result.Family = family.Identifier;
+            result.ExecutionSerial = execution.ExecutionSerial;
+            result.ExecutionDate = execution.ExecutionDate;
+            result.ResultDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
+
+            fields = fieldnames(family_result);
+
+            for j = 1:numel(fields)
+                if (isfield(result,fields{j}))
+                    error('SystemicRisk:InvalidResult','A measure family must not supply common result metadata.');
+                end
+
+                result.(fields{j}) = family_result.(fields{j});
+            end
+
+            family.Validate(result,dataset,configuration.Measures.(family.Name));
+
+            if (output.Save)
+                result_path = fullfile(result_directory,family.Identifier + ".mat");
+
+                if (isfile(result_path) || isfolder(result_path))
+                    error('SystemicRisk:OutputExists','The result file already exists in the new result directory.');
+                end
+
+                stage_path = string(tempname(result_directory)) + ".mat";
+                cleanup_result = onCleanup(@()remove_file(stage_path));
+                save(stage_path,'result','-v7.3');
+                [moved,message] = movefile(stage_path,result_path);
+
+                if (~moved)
+                    error('SystemicRisk:OutputWriteFailed','Cannot publish the %s result: %s',family.Name,message);
+                end
+
+                clear cleanup_result;
+            end
+
+            results.(family.Name) = result;
+            execution.CompletedFamilies(end+1) = family.Identifier;
 
             if (output.Save)
                 write_manifest(result_directory,execution);
             end
-
-            warning('MATLAB:SystemicRisk','Component Measures execution was cancelled.');
-            return;
         end
 
-        result = struct();
-        result.SchemaVersion = 1;
-        result.Family = "component";
-        result.ExecutionSerial = execution.ExecutionSerial;
-        result.ExecutionDate = execution.ExecutionDate;
-        result.ResultDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
-
-        fields = fieldnames(family_result);
-
-        for i = 1:numel(fields)
-            if (isfield(result,fields{i}))
-                error('SystemicRisk:InvalidResult','A measure family must not supply common result metadata.');
-            end
-
-            result.(fields{i}) = family_result.(fields{i});
-        end
-
-        validate_component_result(result,dataset,configuration.Measures.Component);
-
-        if (output.Save)
-            result_path = fullfile(result_directory,'component.mat');
-
-            if (isfile(result_path) || isfolder(result_path))
-                error('SystemicRisk:OutputExists','The result file already exists in the new result directory.');
-            end
-
-            stage_path = string(tempname(result_directory)) + ".mat";
-            cleanup_result = onCleanup(@()remove_file(stage_path));
-            save(stage_path,'result','-v7.3');
-            [moved,message] = movefile(stage_path,result_path);
-
-            if (~moved)
-                error('SystemicRisk:OutputWriteFailed','Cannot publish the Component result: %s',message);
-            end
-        end
-
-        results.Component = result;
-        execution.CompletedFamilies = "component";
         execution.Status = "completed";
         execution.ExecutionEndDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
 
