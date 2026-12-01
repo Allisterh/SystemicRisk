@@ -1,4 +1,3 @@
-reset_parallel_pool = true;
 initialize();
 
 configuration_path = "configuration.json";

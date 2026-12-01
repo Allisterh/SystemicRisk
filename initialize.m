@@ -7,23 +7,13 @@
 %% CLEANUP
 
 clc();
-clearvars('-except','reset_parallel_pool');
+clearvars();
 clear global;
 
 close('all','force');
 delete(allchild(groot()));
 
 fclose('all');
-
-if (reset_parallel_pool && ~isempty(which('gcp')) && license('test','Distrib_Computing_Toolbox'))
-    pool = gcp('nocreate');
-
-    if (~isempty(pool))
-        delete(pool);
-    end
-
-    clear pool;
-end
 
 rng('default');
 
@@ -57,4 +47,4 @@ end
 addpath(project_root,source_paths{:});
 rehash();
 
-clear reset_parallel_pool source_paths;
+clear source_paths;

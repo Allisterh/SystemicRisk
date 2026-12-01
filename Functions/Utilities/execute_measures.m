@@ -96,7 +96,7 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
     cleanup_rng = onCleanup(@()RandStream.setGlobalStream(original_stream));
     RandStream.setGlobalStream(RandStream('mt19937ar','Seed',settings.RandomSeed));
 
-    pool = [];
+    pool = prepare_parallel_pool(parallel_profile,workers);
 
     try
         if (settings.Mode == "parallel")
