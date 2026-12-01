@@ -186,7 +186,7 @@ function test_completed_execution_round_trip(test_case)
 
     % A newer interrupted execution must not replace the latest completed one.
     execution = manifest;
-    execution.ExecutionSerial = "interrupted_fixture";
+    execution.ExecutionSerial = "0123456789abcdef0123456789abcdef";
     execution.ExecutionDate = manifest.ExecutionEndDate + seconds(1);
     execution.ExecutionEndDate = NaT('TimeZone',execution.ExecutionDate.TimeZone);
     execution.Status = "running";
@@ -225,6 +225,28 @@ function test_completed_execution_round_trip(test_case)
     result.ExecutionSerial = "wrong_execution";
     save(fullfile(directory,'component.mat'),'result');
     verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidExecution');
+
+end
+
+function test_invalid_execution_serial(test_case)
+
+    [configuration,~] = install_component_fixture(test_case,false);
+    [results,directory] = execute(test_case,configuration);
+    contents = load(fullfile(directory,'execution.mat'),'execution');
+    execution = contents.execution;
+    result = results.Component;
+    invalid_serials = ["0123456789abcdef0123456789abcde", ...
+        "0123456789abcdef0123456789abcdef0", ...
+        "0123456789ABCDEF0123456789ABCDEF", ...
+        "0123456789abcdef0123456789abcdeg"];
+
+    for i = 1:numel(invalid_serials)
+        execution.ExecutionSerial = invalid_serials(i);
+        result.ExecutionSerial = invalid_serials(i);
+        save(fullfile(directory,'execution.mat'),'execution');
+        save(fullfile(directory,'component.mat'),'result');
+        verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidExecution');
+    end
 
 end
 

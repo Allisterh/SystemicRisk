@@ -96,37 +96,13 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
     cleanup_rng = onCleanup(@()RandStream.setGlobalStream(original_stream));
     RandStream.setGlobalStream(RandStream('mt19937ar','Seed',settings.RandomSeed));
 
-    pool = prepare_parallel_pool(parallel_profile,workers);
-
     try
+        pool = [];
+
         if (settings.Mode == "parallel")
-            if (isempty(which('parpool')) || ~license('test','Distrib_Computing_Toolbox'))
-                error('SystemicRisk:ParallelUnavailable','Parallel execution requires Parallel Computing Toolbox.');
-            end
+            pool = prepare_parallel_pool(settings.ParallelProfile,settings.Workers);
 
-            if (~isempty(gcp('nocreate')))
-                error('SystemicRisk:ParallelPoolActive','Close the existing parallel pool before starting this execution.');
-            end
-
-            profile = settings.ParallelProfile;
-
-            if (profile == "auto")
-                profile = string(parallel.defaultClusterProfile());
-            end
-
-            if (isstring(settings.Workers))
-                pool = parpool(char(profile));
-            else
-                pool = parpool(char(profile),settings.Workers);
-            end
-
-            cleanup_pool = onCleanup(@()delete(pool));
-
-            if (isa(pool,'parallel.ThreadPool'))
-                error('SystemicRisk:UnsupportedParallelPool','The legacy Component calculations require a process-based parallel pool during migration.');
-            end
-
-            execution.ParallelProfile = profile;
+            execution.ParallelProfile = string(pool.Cluster.Profile);
             execution.Workers = pool.NumWorkers;
         else
             execution.Workers = 0;

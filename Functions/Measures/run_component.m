@@ -3,7 +3,7 @@
 % [INPUT]
 % dataset = A canonical dataset returned by load_dataset.
 % configuration = A canonical configuration returned by load_configuration.
-% pool = The execution-owned process pool, or [] in serial mode.
+% pool = The process-based parallel pool, or [] in serial mode.
 %
 % [OUTPUT]
 % result = A structure containing intermediate and final Component calculations.
