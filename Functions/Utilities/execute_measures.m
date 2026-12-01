@@ -1,22 +1,27 @@
-% Executes the enabled measure families using a validated configuration and dataset.
+% Executes enabled measure families and optionally persists a complete execution.
 %
 % [INPUT]
 % configuration = A canonical configuration returned by load_configuration.
 % dataset = A canonical dataset returned by load_dataset.
+% project_root = The absolute project root used to load the configuration.
+% configuration_path = The path to the original configuration JSON file.
 %
 % [OUTPUT]
-% results = A scalar structure containing the completed family results.
+% results = A scalar structure containing completed family results.
+% execution_directory = The saved execution directory, or an empty string.
 %
 % [NOTES]
-% This migration increment supports Component Measures only.
-% Other families, dataset analysis and comparison must be migrated before use.
-% The execution function owns any parallel pool and temporary output files it creates.
+% Only Component Measures is migrated in this increment.
+% Each saved execution owns a new directory; existing directories are never reused.
+% Saved inputs are checked against the loaded inputs before computation.
 
-function results = execute_measures(configuration,dataset)
+function [results,execution_directory] = execute_measures(configuration,dataset,project_root,configuration_path)
 
     arguments
         configuration
         dataset
+        project_root {must_be_path_text}
+        configuration_path {must_be_path_text}
     end
 
     validateattributes(configuration,{'struct'},{'scalar'});
@@ -38,184 +43,242 @@ function results = execute_measures(configuration,dataset)
     end
 
     output = configuration.Output;
-    execution = configuration.Execution;
+    settings = configuration.Execution;
+    results = struct();
+    execution_directory = "";
 
-    % Check output paths before opening a pool or starting computations.
-    result_base = fullfile(output.ResultDirectory,output.ResultPrefix + "Component");
-    mat_path = result_base + ".mat";
-    excel_path = result_base + ".xlsx";
-    template_path = "";
-    stage_mat = "";
-    stage_excel = "";
+    execution = struct();
+    execution.SchemaVersion = 1;
+    execution.ExecutionSerial = create_execution_serial();
+    execution.ExecutionDate = datetime('now','TimeZone','local');
+    execution.ExecutionEndDate = NaT('TimeZone',execution.ExecutionDate.TimeZone);
+    execution.Status = "running";
+    execution.ExpectedFamilies = "component";
+    execution.CompletedFamilies = strings(1,0);
+    execution.MATLABRelease = string(version('-release'));
 
-    if (output.SaveMAT || output.SaveExcel)
-        if (~isfolder(output.ResultDirectory))
-            [created,message] = mkdir(output.ResultDirectory);
+    if (output.Save)
+        configuration_path = resolve_path(configuration_path,project_root);
+        execution_directory = create_execution_directory(output.ResultDirectory,execution);
 
-            if (~created)
-                error('SystemicRisk:InvalidOutputPath','Cannot create the result directory: %s',message);
-            end
-        end
+        try
+            copy_input(configuration_path,fullfile(execution_directory,'configuration.json'));
+            archived_configuration = load_configuration(project_root,fullfile(execution_directory,'configuration.json'));
 
-        % Stage files in the destination directory to avoid changing existing
-        % result files during computation or cancellation.
-        stage_base = string(tempname(output.ResultDirectory));
-
-        if (output.SaveMAT)
-            check_output_path(mat_path,output.Overwrite);
-            check_distinct_paths(configuration.Dataset,mat_path);
-            stage_mat = stage_base + ".mat";
-        end
-
-        if (output.SaveExcel)
-            check_output_path(excel_path,output.Overwrite);
-            stage_excel = stage_base + ".xlsx";
-            template_path = fullfile(output.TemplateDirectory,output.TemplatePrefix + "Component.xlsx");
-
-            if (~isfile(template_path))
-                error('SystemicRisk:InvalidTemplate','The Component template "%s" does not exist.',template_path);
+            if (~isequaln(configuration,archived_configuration))
+                error('SystemicRisk:ExecutionInputChanged','The archived configuration does not match the configuration loaded for execution.');
             end
 
-            check_distinct_paths(template_path,excel_path);
+            copy_input(configuration.Dataset,fullfile(execution_directory,'dataset.mat'));
+            archived_dataset = load_dataset(fullfile(execution_directory,'dataset.mat'));
+
+            if (~isequaln(dataset,archived_dataset))
+                error('SystemicRisk:ExecutionInputChanged','The archived dataset does not match the dataset loaded for execution.');
+            end
+
+            % Compute from the preserved inputs, not from the mutable sources.
+            configuration = archived_configuration;
+            dataset = archived_dataset;
+            write_manifest(execution_directory,execution);
+        catch exception
+            % No family result has been published yet. Remove only our new folder.
+            [removed,message] = rmdir(execution_directory,'s');
+
+            if (~removed)
+                warning('SystemicRisk:OutputCleanupFailed','Cannot remove the incomplete input snapshot: %s',message);
+            end
+
+            rethrow(exception);
         end
     end
-
-    cleanup_files = onCleanup(@()remove_staged_files(stage_mat,stage_excel));
-
-    % Generate the serial independently of the configured random seed.
-    [~,serial] = fileparts(tempname());
-    execution_serial = "INIT-" + upper(string(serial));
 
     original_stream = RandStream.getGlobalStream();
     cleanup_rng = onCleanup(@()RandStream.setGlobalStream(original_stream));
-    RandStream.setGlobalStream(RandStream('mt19937ar','Seed',execution.RandomSeed));
+    RandStream.setGlobalStream(RandStream('mt19937ar','Seed',settings.RandomSeed));
 
     pool = [];
 
-    if (execution.Mode == "parallel")
-        if (isempty(which('parpool')) || ~license('test','Distrib_Computing_Toolbox'))
-            error('SystemicRisk:ParallelUnavailable','Parallel execution requires Parallel Computing Toolbox.');
-        end
+    try
+        if (settings.Mode == "parallel")
+            if (isempty(which('parpool')) || ~license('test','Distrib_Computing_Toolbox'))
+                error('SystemicRisk:ParallelUnavailable','Parallel execution requires Parallel Computing Toolbox.');
+            end
 
-        if (~isempty(gcp('nocreate')))
-            error('SystemicRisk:ParallelPoolActive','Close the existing parallel pool before starting this execution.');
-        end
+            if (~isempty(gcp('nocreate')))
+                error('SystemicRisk:ParallelPoolActive','Close the existing parallel pool before starting this execution.');
+            end
 
-        profile = execution.ParallelProfile;
+            profile = settings.ParallelProfile;
 
-        if (profile == "auto")
-            profile = string(parallel.defaultClusterProfile());
-        end
+            if (profile == "auto")
+                profile = string(parallel.defaultClusterProfile());
+            end
 
-        if (isstring(execution.Workers))
-            pool = parpool(char(profile));
+            if (isstring(settings.Workers))
+                pool = parpool(char(profile));
+            else
+                pool = parpool(char(profile),settings.Workers);
+            end
+
+            cleanup_pool = onCleanup(@()delete(pool));
+
+            if (isa(pool,'parallel.ThreadPool'))
+                error('SystemicRisk:UnsupportedParallelPool','The legacy Component calculations require a process-based parallel pool during migration.');
+            end
+
+            execution.ParallelProfile = profile;
+            execution.Workers = pool.NumWorkers;
         else
-            pool = parpool(char(profile),execution.Workers);
+            execution.Workers = 0;
         end
 
-        cleanup_pool = onCleanup(@()delete(pool));
-
-        if (isa(pool,'parallel.ThreadPool'))
-            error('SystemicRisk:UnsupportedParallelPool','The legacy Component calculations require a process-based parallel pool during migration.');
+        if (output.Save)
+            write_manifest(execution_directory,execution);
         end
+
+        [family_result,stopped] = run_component(dataset,configuration,pool);
+
+        if (stopped)
+            execution.Status = "cancelled";
+            execution.ExecutionEndDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
+
+            if (output.Save)
+                write_manifest(execution_directory,execution);
+            end
+
+            warning('MATLAB:SystemicRisk','Component Measures execution was cancelled.');
+            return;
+        end
+
+        result = struct();
+        result.SchemaVersion = 1;
+        result.Family = "component";
+        result.ExecutionSerial = execution.ExecutionSerial;
+        result.ExecutionDate = execution.ExecutionDate;
+        result.ResultDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
+
+        fields = fieldnames(family_result);
+
+        for i = 1:numel(fields)
+            if (isfield(result,fields{i}))
+                error('SystemicRisk:InvalidResult','A measure family must not supply common result metadata.');
+            end
+
+            result.(fields{i}) = family_result.(fields{i});
+        end
+
+        validate_component_result(result,dataset,configuration.Measures.Component);
+
+        if (output.Save)
+            result_path = fullfile(execution_directory,'component.mat');
+
+            if (isfile(result_path) || isfolder(result_path))
+                error('SystemicRisk:OutputExists','The result file already exists in the new execution directory.');
+            end
+
+            stage_path = string(tempname(execution_directory)) + ".mat";
+            cleanup_result = onCleanup(@()remove_file(stage_path));
+            save(stage_path,'result','-v7.3');
+            [moved,message] = movefile(stage_path,result_path);
+
+            if (~moved)
+                error('SystemicRisk:OutputWriteFailed','Cannot publish the Component result: %s',message);
+            end
+        end
+
+        results.Component = result;
+        execution.CompletedFamilies = "component";
+        execution.Status = "completed";
+        execution.ExecutionEndDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
+
+        if (output.Save)
+            write_manifest(execution_directory,execution);
+        end
+    catch exception
+        if (output.Save)
+            execution.Status = "failed";
+            execution.ExecutionEndDate = datetime('now','TimeZone',execution.ExecutionDate.TimeZone);
+            execution.ErrorIdentifier = string(exception.identifier);
+            execution.ErrorMessage = string(exception.message);
+
+            try
+                write_manifest(execution_directory,execution);
+            catch manifest_exception
+                warning('SystemicRisk:OutputWriteFailed','Cannot update the failed execution manifest: %s',manifest_exception.message);
+            end
+        end
+
+        rethrow(exception);
     end
-
-    results = struct();
-    [result_component,stopped] = run_component(dataset,configuration,execution_serial,pool,template_path,stage_excel);
-
-    if (stopped)
-        warning('MATLAB:SystemicRisk','Component Measures execution was cancelled. No result files have been published.');
-        return;
-    end
-
-    if (output.SaveMAT)
-        save(stage_mat,'result_component','-v7.3');
-    end
-
-    % Recheck all output destinations before publishing the staged files.
-    if (output.SaveMAT)
-        check_output_path(mat_path,output.Overwrite);
-        check_distinct_paths(configuration.Dataset,mat_path);
-    end
-
-    if (output.SaveExcel)
-        check_output_path(excel_path,output.Overwrite);
-        check_distinct_paths(template_path,excel_path);
-    end
-
-    if (output.SaveMAT)
-        publish_output(stage_mat,mat_path,output.Overwrite);
-    end
-
-    if (output.SaveExcel)
-        publish_output(stage_excel,excel_path,output.Overwrite);
-    end
-
-    results.Component = result_component;
 
 end
 
-function check_output_path(file_path,overwrite)
+function serial = create_execution_serial()
 
-    if (isfolder(file_path) || (~overwrite && isfile(file_path)))
-        error('SystemicRisk:OutputExists','The result path "%s" cannot be overwritten.',file_path);
+    if (~usejava('jvm'))
+        error('SystemicRisk:ExecutionSerialUnavailable','Execution identifier generation requires the MATLAB JVM.');
     end
+
+    serial = lower(erase(string(char(java.util.UUID.randomUUID())),"-"));
 
 end
 
-function check_distinct_paths(input_path,output_path)
+function directory = create_execution_directory(parent,execution)
 
-    % Resolve existing paths (and links where the JVM is available) before
-    % allowing an output to replace an input dataset or report template.
-    if (~isfile(input_path) || ~isfile(output_path))
-        return;
-    end
+    if (~isfolder(parent))
+        [created,message] = mkdir(parent);
 
-    if (usejava('jvm'))
-        input_file = java.io.File(char(input_path));
-        output_file = java.io.File(char(output_path));
-        input_name = char(input_file.getCanonicalPath());
-        output_name = char(output_file.getCanonicalPath());
-    else
-        [input_status,input_info] = fileattrib(input_path);
-        [output_status,output_info] = fileattrib(output_path);
-
-        if (~input_status || ~output_status)
-            error('SystemicRisk:InvalidOutputPath','Cannot resolve input and output file paths.');
+        if (~created)
+            error('SystemicRisk:InvalidOutputPath','Cannot create the result parent directory: %s',message);
         end
-
-        input_name = input_info.Name;
-        output_name = output_info.Name;
     end
 
-    if ((ispc() && strcmpi(input_name,output_name)) || strcmp(input_name,output_name))
-        error('SystemicRisk:InvalidOutputPath','An output file must not overwrite an input dataset or report template.');
+    timestamp = string(execution.ExecutionDate,"yyyyMMdd_HHmmss_SSS");
+    directory = fullfile(parent,timestamp + "_" + execution.ExecutionSerial);
+
+    if (isfolder(directory) || isfile(directory))
+        error('SystemicRisk:OutputExists','The new execution directory already exists.');
+    end
+
+    [created,message,message_id] = mkdir(directory);
+
+    if (~created || ~isempty(message_id))
+        error('SystemicRisk:InvalidOutputPath','Cannot exclusively create the execution directory: %s',message);
     end
 
 end
 
-function publish_output(source,destination,overwrite)
+function copy_input(source,destination)
 
-    check_output_path(destination,overwrite);
-
-    if (overwrite)
-        [moved,message] = movefile(source,destination,'f');
-    else
-        [moved,message] = movefile(source,destination);
+    if (~isfile(source) || isfile(destination) || isfolder(destination))
+        error('SystemicRisk:InvalidOutputPath','Cannot archive input "%s".',source);
     end
+
+    [copied,message] = copyfile(source,destination);
+
+    if (~copied)
+        error('SystemicRisk:OutputWriteFailed','Cannot archive "%s": %s',source,message);
+    end
+
+end
+
+function write_manifest(directory,execution)
+
+    stage_path = string(tempname(directory)) + ".mat";
+    cleanup = onCleanup(@()remove_file(stage_path));
+    save(stage_path,'execution','-v7');
+    [moved,message] = movefile(stage_path,fullfile(directory,'execution.mat'),'f');
 
     if (~moved)
-        error('SystemicRisk:OutputWriteFailed','Cannot publish "%s": %s',destination,message);
+        error('SystemicRisk:OutputWriteFailed','Cannot write the execution manifest: %s',message);
     end
 
 end
 
-function remove_staged_files(mat_path,excel_path)
+function remove_file(path)
 
-    for file_path = [mat_path excel_path]
-        if (strlength(file_path) > 0 && isfile(file_path))
-            delete(file_path);
-        end
+    if (isfile(path))
+        delete(path);
     end
 
 end

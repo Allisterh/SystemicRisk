@@ -62,15 +62,3 @@ function test_component_window(test_case)
     verifyTrue(test_case,isnan(var_sged) || (isfinite(var_sged) && var_sged <= 0));
 
 end
-
-function test_component_template(test_case)
-
-    root = test_case.TestData.Root;
-    template = fullfile(root,"Templates","TemplateComponent.xlsx");
-    assertTrue(test_case,isfile(template));
-
-    sheets = sheetnames(template);
-    required = ["CATFIN VaRs" "Indicators" "PCA Overall Explained" "PCA Overall Coefficients" "PCA Overall Scores"];
-    verifyTrue(test_case,all(ismember(required,sheets)));
-
-end

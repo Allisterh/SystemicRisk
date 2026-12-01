@@ -9,17 +9,12 @@
   },
   "analysis": {
     "dataset": false,
-    "result_serial": "latest",
+    "execution_directory": "latest",
     "smoothing_window": 21
   },
   "output": {
     "result_directory": "Results",
-    "result_prefix": "Result",
-    "save_mat": true,
-    "save_excel": true,
-    "template_directory": "Templates",
-    "template_prefix": "Template",
-    "overwrite": true
+    "save": true
   },
   "measures": {
     "bubbles_detection": {

@@ -1,20 +1,34 @@
-% Displays the Component Measures analysis for a completed result.
+% Displays Component Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% ds = A Component Measures result structure.
+% result = A canonical Component result.
+% dataset = The canonical dataset used for execution.
+% settings = The archived Component configuration section.
 % smoothing_window = The configured smoothing window for plotted series.
 %
 % [NOTES]
 % The legacy display format is retained during framework migration.
 
-function analyze_component_result(ds,smoothing_window)
+function analyze_component_result(result,dataset,settings,smoothing_window)
 
-    required = {'T','N','DatesNum','MonthlyTicks','CATFINReturns','CATFINVaRs','Indicators', ...
-        'CATFINFirstExplained','CATFINFirstCoefficients','LabelsCATFINVaRs','K','F','BW','Q', ...
-        'PCACoefficientsOverall','PCAScoresOverall','PCAExplainedSums'};
+    validate_component_result(result,dataset,settings);
 
-    if (~isstruct(ds) || ~isscalar(ds) || ~all(isfield(ds,required)))
-        error('SystemicRisk:InvalidComponentResult','The supplied result does not contain the fields required for Component analysis.');
+    ds = result;
+    [ds.T,ds.N] = size(dataset.Returns);
+    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
+    ds.BW = settings.WindowLength;
+    ds.K = settings.CATFINConfidenceLevel;
+    ds.F = settings.AbsorptionFraction;
+    ds.Q = settings.SurpriseQuantile;
+    ds.Indicators = [result.AbsorptionRatio result.CATFIN result.CorrelationSurprise result.TurbulenceIndex];
+    ds.LabelsCATFINVaRs = {['NP (G=' num2str(settings.CATFINDecayFactor) ')'] ...
+        ['GPD (U=' num2str(settings.CATFINGPDThreshold) ')'] 'GEV' 'SGED'};
+    ds.PCAExplainedSums = NaN(ds.T,4);
+
+    for i = 1:ds.T
+        explained = result.PCAExplained{i};
+        ds.PCAExplainedSums(i,:) = fliplr([cumsum([explained(1) explained(2) explained(3)]) 100]);
     end
 
     validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
@@ -47,6 +61,9 @@ function plot_catfin(ds,id,smoothing_window)
 
     subs(1) = sub_1;
 
+    coefficients = NaN(1,4);
+    coefficients(ds.CATFINPCAIndices) = ds.CATFINFirstCoefficients;
+
     for i = 1:4
         sub = subplot(2,4,i + 4);
         plot(sub,ds.DatesNum,r,'Color',[0.000 0.447 0.741]);
@@ -58,9 +75,9 @@ function plot_catfin(ds,id,smoothing_window)
         label = ds.LabelsCATFINVaRs{i};
 
         if (regexp(label,'^[^(]+\([^)]+\)$'))
-            title(sub,strrep(strrep(ds.LabelsCATFINVaRs{i},'(','Var ('),')',[ ', PCA.C=' sprintf('%.4f',ds.CATFINFirstCoefficients(i)) ')']));
+            title(sub,strrep(strrep(ds.LabelsCATFINVaRs{i},'(','Var ('),')',[ ', PCA.C=' sprintf('%.4f',coefficients(i)) ')']));
         else
-            title(sub,[ds.LabelsCATFINVaRs{i} ' VaR (PCA.C=' sprintf('%.4f',ds.CATFINFirstCoefficients(i)) ')']);
+            title(sub,[ds.LabelsCATFINVaRs{i} ' VaR (PCA.C=' sprintf('%.4f',coefficients(i)) ')']);
         end
 
         subs(i+1) = sub;

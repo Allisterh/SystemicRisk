@@ -44,7 +44,9 @@ function configuration = load_configuration(project_root,configuration_path)
         configuration = validate_configuration(raw,ratio_array);
         configuration.Dataset = resolve_path(configuration.Dataset,project_root);
         configuration.Output.ResultDirectory = resolve_path(configuration.Output.ResultDirectory,project_root);
-        configuration.Output.TemplateDirectory = resolve_path(configuration.Output.TemplateDirectory,project_root);
+        if (configuration.Analysis.ExecutionDirectory ~= "latest")
+            configuration.Analysis.ExecutionDirectory = resolve_path(configuration.Analysis.ExecutionDirectory,project_root);
+        end
     catch exception
         switch exception.identifier
             case 'SystemicRisk:InvalidValue'
@@ -212,19 +214,14 @@ function configuration = validate_configuration(raw,ratio_array)
     });
 
     configuration.Analysis = validate_configuration_section(raw.analysis,'analysis',{
-        'dataset'          'Dataset'         @validate_boolean
-        'result_serial'    'ResultSerial'    @validate_text
-        'smoothing_window' 'SmoothingWindow' @(v,p)validate_number(v,p,1,Inf,true,false,true)
+        'dataset'             'Dataset'            @validate_boolean
+        'execution_directory' 'ExecutionDirectory' @validate_text
+        'smoothing_window'    'SmoothingWindow'    @(v,p)validate_number(v,p,1,Inf,true,false,true)
     });
 
     configuration.Output = validate_configuration_section(raw.output,'output',{
-        'result_directory'   'ResultDirectory'   @validate_text
-        'result_prefix'      'ResultPrefix'      @validate_filename_component
-        'save_mat'           'SaveMAT'           @validate_boolean
-        'save_excel'         'SaveExcel'         @validate_boolean
-        'template_directory' 'TemplateDirectory' @validate_text
-        'template_prefix'    'TemplatePrefix'    @validate_filename_component
-        'overwrite'          'Overwrite'         @validate_boolean
+        'result_directory' 'ResultDirectory' @validate_text
+        'save'             'Save'            @validate_boolean
     });
 
     common = {
@@ -437,10 +434,6 @@ function validate_configuration_dependencies(configuration,family_names)
 
     if (comparison.Enabled && ~any(compare))
         invalid_configuration_value('comparison.enabled','at least one measure family must participate');
-    end
-
-    if (~(configuration.Output.SaveMAT || configuration.Output.SaveExcel || configuration.Analysis.Dataset || any(analyze) || comparison.Analyze))
-        invalid_configuration_value('output','at least one output format or applicable analysis must be enabled');
     end
 
     % Compare only fields whose semantic equivalence has been established.
