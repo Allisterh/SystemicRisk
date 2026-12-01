@@ -142,5 +142,5 @@ dataset.FirmNames = firm_names;
 dataset.Returns = returns;
 dataset.DefaultDates = NaT(1,size(returns,2));
 
-save("Datasets/PreparedDataset.mat","dataset");
+save("Datasets/prepared_dataset.mat","dataset");
 ```
