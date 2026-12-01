@@ -237,7 +237,7 @@ function [params,mu,e] = multiplicative_error_asymmetric_power(v,d,z,q,p,options
             mu_i = o;
 
             for j = 1:q
-                mu_i = mu_i + (a(j) * (abs(v(i - j)) - (g * v(i - j) * d(i - j)))^f);
+                mu_i = mu_i + (a(j) * (abs(v(i - j)) - (g(j) * v(i - j) * d(i - j)))^f);
             end
 
             for j = 1:p
@@ -282,7 +282,7 @@ function [params,mu,e] = multiplicative_error_spline(v,z,q,p,options)
 
     results = [knots.' zeros(knots_len,1)];
 
-    parfor k = knots
+    for k = knots
         qpk = qp + k + 2;
         qpkz = qpk + zn;
         kz = k + zn;
@@ -395,7 +395,7 @@ function [v,d,z,type] = validate_input(data,type)
         if (strcmp(type,'A'))
             d = data(:,2) < 0;
         else
-            d = sign(data);
+            d = sign(data(:,2));
         end
 
         zn = n - 2;
@@ -413,10 +413,10 @@ function [v,d,z,type] = validate_input(data,type)
         z = data(:,zo:end);
 
         for i = 1:zn
-            z_i = z(:,1);
+            z_i = z(:,i);
 
             if (any(z_i <= 0))
-                z(:,1) = z_i + min(z_i) + 1e-6;
+                z(:,i) = z_i - min(z_i) + 1e-6;
             end
         end
     end

@@ -235,7 +235,7 @@ function [indep_s_params,indep_ns_params,s2_params,p,sprob,dur,cmu,cs2,e] = regi
     dur = round(1 ./ (1 - diag(p).'),0);
 
     cmu = sum(mu .* prob,2);
-    cs2 = sum(repmat(sqrt(s2_params),t,1) .* prob,2);
+    cs2 = sum((repmat(s2_params,t,1) + (mu - cmu).^2) .* prob,2);
 
     e = dep - cmu;
     e = (e - mean(e)) ./ std(e);

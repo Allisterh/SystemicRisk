@@ -40,3 +40,9 @@ jobs:
             build/test-results.xml
             build/coverage.xml
           if-no-files-found: warn
+      - name: Coverage Submission
+        uses: coverallsapp/github-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: build/coverage.xml
+          format: cobertura

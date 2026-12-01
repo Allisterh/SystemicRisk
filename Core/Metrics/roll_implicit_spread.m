@@ -38,19 +38,11 @@ end
 
 function ris = roll_implicit_spread_internal(p,bw,w,c,s2)
 
-    up = isempty(getCurrentTask());
-
     windows = extract_rolling_windows(log(max(1e-6,p)),bw);
     ris = zeros(numel(windows),1);
 
-    if (up)
-        parfor i = 1:numel(windows)
-            ris(i) = gibbs_sampler(windows{i},w,c,s2);
-        end
-    else
-        for i = 1:numel(windows)
-            ris(i) = gibbs_sampler(windows{i},w,c,s2);
-        end
+    for i = 1:numel(windows)
+        ris(i) = gibbs_sampler(windows{i},w,c,s2);
     end
 
     alpha = 2 / (bw + 1);

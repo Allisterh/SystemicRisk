@@ -56,7 +56,7 @@ end
 function test_unmigrated_family(test_case)
 
     configuration = test_case.TestData.Configuration;
-    configuration.Measures.CrossQuantilogram.Enabled = true;
+    configuration.Measures.CrossSectional.Enabled = true;
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:UnsupportedExecution');
     verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
 
@@ -704,6 +704,490 @@ function test_tail_dependence_multi_family_execution(test_case)
 
 end
 
+function test_cross_quantilogram_execution_round_trip(test_case)
+
+    configuration = install_cross_quantilogram_dataset(test_case,true,"stationary_bootstrap");
+    dataset = test_case.TestData.Dataset;
+    settings = configuration.Measures.CrossQuantilogram;
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    assertEqual(test_case,fieldnames(results),{'CrossQuantilogram'});
+    result = results.CrossQuantilogram;
+    verifyEqual(test_case,result.ObservationIndices,{(1:120).';(1:120).';(1:95).'});
+    verifySize(test_case,result.CQFullFrom,[10 3 3]);
+    verifySize(test_case,result.CQFullTo,[10 3 3]);
+    verifySize(test_case,result.CQPartialFrom,[10 3 3]);
+    verifySize(test_case,result.CQPartialTo,[10 3 3]);
+
+    previous_stream = RandStream.getGlobalStream();
+    cleanup_stream = onCleanup(@()RandStream.setGlobalStream(previous_stream));
+    stream = RandStream('Threefry','Seed',configuration.Execution.RandomSeed);
+    stream.Substream = 1;
+    RandStream.setGlobalStream(stream);
+    [cq,ci] = cross_quantilograms_sb([dataset.Returns(:,1) dataset.IndexReturns],settings.Quantile,1,settings.SignificanceLevelSB,settings.BootstrapIterations);
+    verifyTrue(test_case,isequaln(reshape(result.CQFullFrom(1,1,:),1,3),[cq ci]));
+    [cq,ci] = cross_quantilograms_sb([dataset.IndexReturns dataset.Returns(:,1)],settings.Quantile,1,settings.SignificanceLevelSB,settings.BootstrapIterations);
+    verifyTrue(test_case,isequaln(reshape(result.CQFullTo(1,1,:),1,3),[cq ci]));
+    clear cleanup_stream;
+
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,"cross_quantilogram");
+    verifyTrue(test_case,isequaln(loaded,results));
+    verifyTrue(test_case,isfile(fullfile(directory,'cross_quantilogram.mat')));
+
+    result.ObservationIndices{3}(end) = 96;
+    save(fullfile(directory,'cross_quantilogram.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidCrossQuantilogramResult');
+
+end
+
+function test_cross_quantilogram_workspace_only(test_case)
+
+    install_cross_quantilogram_dataset(test_case,false,"stationary_bootstrap");
+    raw = test_case.TestData.Raw;
+    raw.output.save = false;
+    configuration = write_configuration(test_case,raw);
+    [first,directory] = execute(test_case,configuration);
+    [second,~] = execute(test_case,configuration);
+    verifyEqual(test_case,directory,"");
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+    verifyFalse(test_case,isfield(first.CrossQuantilogram,'CQPartialFrom'));
+    verifyFalse(test_case,isfield(first.CrossQuantilogram,'CQPartialTo'));
+    verifyTrue(test_case,isequaln(first.CrossQuantilogram.CQFullFrom,second.CrossQuantilogram.CQFullFrom));
+    verifyTrue(test_case,isequaln(first.CrossQuantilogram.CQFullTo,second.CrossQuantilogram.CQFullTo));
+
+end
+
+function test_cross_quantilogram_self_normalization(test_case)
+
+    configuration = install_cross_quantilogram_dataset(test_case,true,"self_normalization");
+    dataset = test_case.TestData.Dataset;
+    settings = configuration.Measures.CrossQuantilogram;
+    [results,~] = execute(test_case,configuration);
+    result = results.CrossQuantilogram;
+    [cq,ci] = cross_quantilograms_sn([dataset.Returns(:,1) dataset.IndexReturns dataset.StateVariables],settings.Quantile,10,settings.SignificanceLevelSN,0);
+    verifyTrue(test_case,isequaln(reshape(result.CQPartialFrom(10,1,:),1,3),[cq ci]));
+    verifyTrue(test_case,isfinite(cq));
+    verifySize(test_case,result.CQPartialTo,[10 3 3]);
+
+end
+
+function test_cross_quantilogram_invalid_dataset(test_case)
+
+    configuration = install_cross_quantilogram_dataset(test_case,false,"stationary_bootstrap");
+    dataset = test_case.TestData.Dataset;
+    verifyError(test_case,@()run_cross_quantilogram(rmfield(dataset,{'IndexReturns','IndexName'}),configuration,[]),'SystemicRisk:InvalidCrossQuantilogramDataset');
+    dataset.Returns(3,1) = NaN;
+    verifyError(test_case,@()run_cross_quantilogram(dataset,configuration,[]),'SystemicRisk:InvalidCrossQuantilogramDataset');
+    dataset = test_case.TestData.Dataset;
+    dataset.DefaultDates(3) = dataset.Dates(12);
+    verifyError(test_case,@()run_cross_quantilogram(dataset,configuration,[]),'SystemicRisk:InvalidCrossQuantilogramDataset');
+    dataset.DefaultDates(3) = dataset.Dates(16);
+    verifyError(test_case,@()run_cross_quantilogram(dataset,configuration,[]),'SystemicRisk:InvalidCrossQuantilogramDataset');
+
+end
+
+function test_cross_quantilogram_multi_family_execution(test_case)
+
+    install_cross_quantilogram_dataset(test_case,false,"stationary_bootstrap");
+    raw = test_case.TestData.Raw;
+    raw.measures.connectedness.enabled = true;
+    raw.measures.connectedness.analyze = false;
+    raw.measures.connectedness.window_length = 21;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Connectedness';'CrossQuantilogram'});
+    verifyEqual(test_case,results.Connectedness.ExecutionSerial,results.CrossQuantilogram.ExecutionSerial);
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.ExpectedFamilies,["connectedness","cross_quantilogram"]);
+    verifyEqual(test_case,manifest.CompletedFamilies,manifest.ExpectedFamilies);
+    verifyTrue(test_case,isequaln(loaded,results));
+
+end
+
+function test_regime_switching_execution_round_trip(test_case)
+
+    configuration = install_regime_switching_dataset(test_case,[true true true]);
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    assertEqual(test_case,fieldnames(results),{'RegimeSwitching'});
+    result = results.RegimeSwitching;
+    verifyEqual(test_case,result.StateCounts,[2 3 4]);
+    verifyEqual(test_case,result.ObservationIndices,{(1:180).';(1:180).';(1:145).'});
+    verifySize(test_case,result.AverageProbabilities,[180 3]);
+    verifySize(test_case,result.JointProbabilities,[180 3]);
+
+    for j = 1:3
+        k = result.StateCounts(j);
+        high = NaN(180,3);
+
+        for i = 1:3
+            verifySize(test_case,result.MeanParams{j,i},[1 k]);
+            verifySize(test_case,result.VarianceParams{j,i},[1 k]);
+            verifySize(test_case,result.TransitionMatrices{j,i},[k k]);
+            verifySize(test_case,result.SmoothedProbabilities{j,i},[180 k]);
+            verifySize(test_case,result.Durations{j,i},[1 k]);
+            verifySize(test_case,result.ConditionalMeans{j,i},[180 1]);
+            verifySize(test_case,result.ConditionalVariances{j,i},[180 1]);
+            mu = result.MeanParams{j,i};
+            s2 = result.VarianceParams{j,i};
+            expected_cs2 = mean(s2 + (mu - mean(mu)).^2);
+            verifyEqual(test_case,result.ConditionalVariances{j,i}(1),expected_cs2,'AbsTol',1e-12);
+            verifyEqual(test_case,result.Durations{j,i},round(1 ./ (1 - diag(result.TransitionMatrices{j,i}).'),0));
+            high(:,i) = result.SmoothedProbabilities{j,i}(:,1);
+
+            if (k == 4)
+                high(:,i) = high(:,i) + result.SmoothedProbabilities{j,i}(:,2);
+            end
+        end
+
+        verifyTrue(test_case,all(isnan(result.ConditionalMeans{j,3}(146:end))));
+        verifyTrue(test_case,all(isnan(result.ConditionalVariances{j,3}(146:end))));
+        verifyTrue(test_case,all(isnan(result.SmoothedProbabilities{j,3}(146:end,:)),'all'));
+        verifyTrue(test_case,isequaln(result.AverageProbabilities(:,j),mean(high,2,'omitnan')));
+        high(isnan(high)) = 1;
+        verifyTrue(test_case,isequaln(result.JointProbabilities(:,j),prod(high,2)));
+    end
+
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,"regime_switching");
+    verifyTrue(test_case,isequaln(loaded,results));
+    verifyTrue(test_case,isfile(fullfile(directory,'regime_switching.mat')));
+
+    result.ConditionalMeans{1,3}(146) = 0;
+    save(fullfile(directory,'regime_switching.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidRegimeSwitchingResult');
+
+end
+
+function test_regime_switching_workspace_only(test_case)
+
+    install_regime_switching_dataset(test_case,[true false true]);
+    raw = test_case.TestData.Raw;
+    raw.output.save = false;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    result = results.RegimeSwitching;
+    verifyEqual(test_case,directory,"");
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+    verifyEqual(test_case,result.StateCounts,[2 4]);
+    verifySize(test_case,result.TransitionMatrices,[2 3]);
+    verifySize(test_case,result.TransitionMatrices{2,1},[4 4]);
+    verifySize(test_case,result.AverageProbabilities,[180 2]);
+    result.StateCounts = [2 3];
+    verifyError(test_case,@()validate_regime_switching_result(result,test_case.TestData.Dataset,configuration.Measures.RegimeSwitching),'SystemicRisk:InvalidRegimeSwitchingResult');
+
+end
+
+function test_regime_switching_invalid_dataset(test_case)
+
+    configuration = install_regime_switching_dataset(test_case,[true false false]);
+    dataset = test_case.TestData.Dataset;
+    dataset.Returns(3,1) = NaN;
+    verifyError(test_case,@()run_regime_switching(dataset,configuration,[]),'SystemicRisk:InvalidRegimeSwitchingDataset');
+    dataset = test_case.TestData.Dataset;
+    dataset.DefaultDates(1) = dataset.Dates(2);
+    verifyError(test_case,@()run_regime_switching(dataset,configuration,[]),'SystemicRisk:InvalidRegimeSwitchingDataset');
+    dataset = test_case.TestData.Dataset;
+    dataset.Returns(:,1) = 0;
+    verifyError(test_case,@()run_regime_switching(dataset,configuration,[]),'SystemicRisk:InvalidRegimeSwitchingDataset');
+    configuration.Measures.RegimeSwitching.TwoStates = false;
+    verifyError(test_case,@()run_regime_switching(test_case.TestData.Dataset,configuration,[]),'SystemicRisk:InvalidRegimeSwitchingDataset');
+
+end
+
+function test_regime_switching_multi_family_execution(test_case)
+
+    install_regime_switching_dataset(test_case,[true false false]);
+    raw = test_case.TestData.Raw;
+    raw.measures.connectedness.enabled = true;
+    raw.measures.connectedness.analyze = false;
+    raw.measures.connectedness.window_length = 21;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Connectedness';'RegimeSwitching'});
+    verifyEqual(test_case,results.Connectedness.ExecutionSerial,results.RegimeSwitching.ExecutionSerial);
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.ExpectedFamilies,["connectedness","regime_switching"]);
+    verifyEqual(test_case,manifest.CompletedFamilies,manifest.ExpectedFamilies);
+    verifyTrue(test_case,isequaln(loaded,results));
+
+end
+
+function test_bubbles_detection_execution_round_trip(test_case)
+
+    configuration = install_bubbles_detection_dataset(test_case);
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    assertEqual(test_case,fieldnames(results),{'BubblesDetection'});
+    result = results.BubblesDetection;
+    verifyEqual(test_case,result.ObservationIndices,{(1:30).';(1:30).';(1:24).'});
+    verifySize(test_case,result.BSADFS,[30 3]);
+    verifySize(test_case,result.CVS,[30 3]);
+    verifySize(test_case,result.Breakdowns,[1 3]);
+    verifyTrue(test_case,all(isnan(result.BUB(25:end,3))));
+    verifyTrue(test_case,all(isnan(result.BMPH(25:end,3))));
+    verifyTrue(test_case,all(isnan(result.BRPH(25:end,3))));
+    caps = test_case.TestData.Dataset.Capitalizations;
+    caps(25:end,3) = NaN;
+    expected = sum(result.BUB .* caps,2,'omitnan');
+    verifyEqual(test_case,result.BubbleCapitalization,expected);
+    verifyEqual(test_case,result.BubbleCapitalizationFraction,expected ./ sum(caps,2,'omitnan'));
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,"bubbles_detection");
+    verifyTrue(test_case,isequaln(loaded,results));
+    verifyTrue(test_case,isfile(fullfile(directory,'bubbles_detection.mat')));
+
+    result.BUB(25,3) = 0;
+    save(fullfile(directory,'bubbles_detection.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidBubblesDetectionResult');
+
+end
+
+function test_bubbles_detection_workspace_only(test_case)
+
+    install_bubbles_detection_dataset(test_case);
+    raw = test_case.TestData.Raw;
+    raw.output.save = false;
+    configuration = write_configuration(test_case,raw);
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    verifyEqual(test_case,directory,"");
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+    [repeat,stopped] = run_bubbles_detection(test_case.TestData.Dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    result = results.BubblesDetection;
+    fields = fieldnames(repeat);
+
+    for i = 1:numel(fields)
+        verifyTrue(test_case,isequaln(result.(fields{i}),repeat.(fields{i})));
+    end
+
+end
+
+function test_bubbles_detection_finite_sample(test_case)
+
+    configuration = install_bubbles_detection_dataset(test_case);
+    configuration.Measures.BubblesDetection.CVMethod = "finite_sample";
+    configuration.Measures.BubblesDetection.MinBubbleDuration = "auto";
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = dataset.Dates(1:12);
+    dataset.Returns = dataset.Returns(1:12,:);
+    dataset.Prices = dataset.Prices(1:12,:);
+    dataset.Capitalizations = dataset.Capitalizations(1:12,:);
+    dataset.DefaultDates = NaT(1,3);
+    [result,stopped] = run_bubbles_detection(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifySize(test_case,result.BSADFS,[12 3]);
+    verifySize(test_case,result.CVS,[12 3]);
+    verifyTrue(test_case,all(isnan(result.CVS(1:5,:)),'all'));
+    verifyTrue(test_case,all(isfinite(result.CVS(6:end,:)),'all'));
+
+end
+
+function test_bubbles_detection_invalid_dataset(test_case)
+
+    configuration = install_bubbles_detection_dataset(test_case);
+    dataset = rmfield(test_case.TestData.Dataset,'Prices');
+    verifyError(test_case,@()run_bubbles_detection(dataset,configuration,[]),'SystemicRisk:InvalidBubblesDetectionDataset');
+    dataset = rmfield(test_case.TestData.Dataset,'Capitalizations');
+    verifyError(test_case,@()run_bubbles_detection(dataset,configuration,[]),'SystemicRisk:InvalidBubblesDetectionDataset');
+    dataset = test_case.TestData.Dataset;
+    dataset.Prices(1,1) = NaN;
+    verifyError(test_case,@()run_bubbles_detection(dataset,configuration,[]),'SystemicRisk:InvalidBubblesDetectionDataset');
+    dataset = test_case.TestData.Dataset;
+    dataset.DefaultDates(1) = dataset.Dates(5);
+    verifyError(test_case,@()run_bubbles_detection(dataset,configuration,[]),'SystemicRisk:InvalidBubblesDetectionDataset');
+    configuration.Measures.BubblesDetection.MaxLag = 10;
+    verifyError(test_case,@()run_bubbles_detection(test_case.TestData.Dataset,configuration,[]),'SystemicRisk:InvalidBubblesDetectionDataset');
+
+end
+
+function test_bubbles_detection_multi_family_execution(test_case)
+
+    install_bubbles_detection_dataset(test_case);
+    raw = test_case.TestData.Raw;
+    raw.measures.connectedness.enabled = true;
+    raw.measures.connectedness.analyze = false;
+    raw.measures.connectedness.window_length = 21;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Connectedness';'BubblesDetection'});
+    verifyEqual(test_case,results.Connectedness.ExecutionSerial,results.BubblesDetection.ExecutionSerial);
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,["connectedness","bubbles_detection"]);
+    verifyTrue(test_case,isequaln(loaded,results));
+
+end
+
+function test_liquidity_execution_round_trip(test_case)
+
+    configuration = install_liquidity_dataset(test_case,false,'baseline');
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    assertEqual(test_case,fieldnames(results),{'Liquidity'});
+    result = results.Liquidity;
+    verifyEqual(test_case,result.ObservationIndices,{(1:102).';(1:102).';(1:95).'});
+    verifyFalse(test_case,isfield(result,'ILLIQC'));
+    verifyFalse(test_case,isfield(result,'ILLIQKnots'));
+    fields = {'HHLR','ILLIQ','RIS','TR','VR'};
+    caps = test_case.TestData.Dataset.Capitalizations;
+    caps(96:end,3) = NaN;
+    weights = max(0,caps ./ sum(caps,2,'omitnan'));
+
+    for j = 1:numel(fields)
+        field = fields{j};
+        values = result.(field);
+        verifySize(test_case,values,[102 3]);
+        verifyTrue(test_case,all(isnan(values(96:end,3))));
+        expected = sum(values .* weights,2,'omitnan');
+
+        if (ismember(field,{'HHLR','ILLIQ','TR'}))
+            expected = (expected - min(expected)) ./ (max(expected) - min(expected));
+        end
+
+        verifyTrue(test_case,isequaln(result.(['Average' field]),expected));
+    end
+
+    verifyTrue(test_case,all(isfinite(result.RIS(1:95,:)),'all'));
+    verifyGreaterThan(test_case,min(result.RIS(1:95,:),[],'all'),0);
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,"liquidity");
+    verifyTrue(test_case,isequaln(loaded,results));
+    verifyTrue(test_case,isfile(fullfile(directory,'liquidity.mat')));
+
+    result.RIS(96,3) = 0;
+    save(fullfile(directory,'liquidity.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidLiquidityResult');
+
+end
+
+function test_liquidity_workspace_only(test_case)
+
+    install_liquidity_dataset(test_case,true,'asymmetric');
+    raw = test_case.TestData.Raw;
+    raw.output.save = false;
+    configuration = write_configuration(test_case,raw);
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    verifyEqual(test_case,directory,"");
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+    result = results.Liquidity;
+    verifySize(test_case,result.ILLIQC,[102 3]);
+    verifySize(test_case,result.AverageILLIQC,[102 1]);
+    verifyTrue(test_case,all(isnan(result.ILLIQC(96:end,3))));
+    [repeat,stopped] = run_liquidity(test_case.TestData.Dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    fields = fieldnames(repeat);
+
+    for i = 1:numel(fields)
+        verifyTrue(test_case,isequaln(result.(fields{i}),repeat.(fields{i})));
+    end
+
+    verifyEqual(test_case,rng(),before);
+
+end
+
+function test_liquidity_mem_variants(test_case)
+
+    configuration = install_liquidity_dataset(test_case,true,'spline');
+    dataset = test_case.TestData.Dataset;
+    dataset.FirmNames = dataset.FirmNames(1:2);
+    dataset.DefaultDates = dataset.DefaultDates(1:2);
+    fields = {'Returns','Prices','Volumes','Capitalizations'};
+
+    for i = 1:numel(fields)
+        value = dataset.(fields{i});
+        dataset.(fields{i}) = value(:,1:2);
+    end
+
+    [result,stopped] = run_liquidity(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifySize(test_case,result.ILLIQKnots,[1 2]);
+    verifySize(test_case,result.ILLIQCKnots,[1 2]);
+    verifyTrue(test_case,all(ismember(result.ILLIQKnots,2:15)));
+    verifyTrue(test_case,all(ismember(result.ILLIQCKnots,2:15)));
+    verifySize(test_case,result.ILLIQC,[102 2]);
+
+    configuration.Measures.Liquidity.MEMType = "asymmetric_power";
+    [result,stopped] = run_liquidity(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifyFalse(test_case,isfield(result,'ILLIQKnots'));
+    verifySize(test_case,result.ILLIQ,[102 2]);
+    verifySize(test_case,result.ILLIQC,[102 2]);
+
+end
+
+function test_liquidity_invalid_dataset(test_case)
+
+    configuration = install_liquidity_dataset(test_case,false,'baseline');
+    dataset = test_case.TestData.Dataset;
+    fields = {'Prices','Volumes','Capitalizations'};
+
+    for i = 1:numel(fields)
+        invalid = rmfield(dataset,fields{i});
+        verifyError(test_case,@()run_liquidity(invalid,configuration,[]),'SystemicRisk:InvalidLiquidityDataset');
+    end
+
+    invalid = dataset;
+    invalid.DefaultDates(1) = invalid.Dates(91);
+    verifyError(test_case,@()run_liquidity(invalid,configuration,[]),'SystemicRisk:InvalidLiquidityDataset');
+    invalid = dataset;
+    invalid.Volumes(:,1) = 0;
+    verifyError(test_case,@()run_liquidity(invalid,configuration,[]),'SystemicRisk:InvalidLiquidityDataset');
+    invalid = dataset;
+    invalid.Prices(1,1) = NaN;
+    verifyError(test_case,@()run_liquidity(invalid,configuration,[]),'SystemicRisk:InvalidLiquidityDataset');
+
+end
+
+function test_liquidity_multi_family_execution(test_case)
+
+    install_liquidity_dataset(test_case,false,'baseline');
+    raw = test_case.TestData.Raw;
+    raw.measures.connectedness.enabled = true;
+    raw.measures.connectedness.analyze = false;
+    raw.measures.connectedness.window_length = 21;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Connectedness';'Liquidity'});
+    verifyEqual(test_case,results.Connectedness.ExecutionSerial,results.Liquidity.ExecutionSerial);
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,["connectedness","liquidity"]);
+    verifyTrue(test_case,isequaln(loaded,results));
+
+end
+
+function test_bubbles_detection_breakdown_durations(test_case)
+
+    configuration = install_bubbles_detection_dataset(test_case);
+    [results,~] = execute(test_case,configuration);
+    result = results.BubblesDetection;
+    indices = result.ObservationIndices{1};
+    result.BUB(indices,1) = 0;
+    result.BMPH(indices,1) = 0;
+    result.BRPH(indices,1) = 0;
+    result.BUB(10:15,1) = 1;
+    result.BMPH(10:13,1) = 1;
+    result.BRPH(14:15,1) = 1;
+    result.Breakdowns{1} = [10 13 15 6 4 2];
+    dataset = test_case.TestData.Dataset;
+    caps = dataset.Capitalizations;
+    caps(25:end,3) = NaN;
+    result.BubbleCapitalization = sum(result.BUB .* caps,2,'omitnan');
+    result.BubbleCapitalizationFraction = result.BubbleCapitalization ./ sum(caps,2,'omitnan');
+    validate_bubbles_detection_result(result,dataset,configuration.Measures.BubblesDetection);
+    result.Breakdowns{1} = [10 13 15 6 3 3];
+    verifyError(test_case,@()validate_bubbles_detection_result(result,dataset,configuration.Measures.BubblesDetection),'SystemicRisk:InvalidBubblesDetectionResult');
+
+end
+
 function [results,directory] = execute(test_case,configuration)
 
     [results,directory] = execute_measures(configuration,test_case.TestData.Dataset,test_case.TestData.Root,test_case.TestData.Path);
@@ -851,6 +1335,131 @@ function configuration = install_tail_dependence_dataset(test_case,state_variabl
     if (state_variables)
         dataset.StateVariableNames = "State";
         dataset.StateVariables = randn(stream,48,1);
+    end
+
+    save(configuration.Dataset,'dataset');
+    test_case.TestData.Dataset = load_dataset(configuration.Dataset);
+
+end
+
+function configuration = install_cross_quantilogram_dataset(test_case,state_variables,method)
+
+    raw = test_case.TestData.Raw;
+    raw.measures.component.enabled = false;
+    raw.measures.component.analyze = false;
+    raw.measures.cross_quantilogram.enabled = true;
+    raw.measures.cross_quantilogram.analyze = false;
+    raw.measures.cross_quantilogram.max_lag = 10;
+    raw.measures.cross_quantilogram.confidence_method = char(method);
+    raw.measures.cross_quantilogram.bootstrap_iterations = 10;
+    raw.measures.cross_quantilogram.min_subsample_fraction = 0;
+    test_case.TestData.Raw = raw;
+    configuration = write_configuration(test_case,raw);
+
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = datetime(2020,1,(1:120).');
+    stream = RandStream('mt19937ar','Seed',23);
+    dataset.Returns = 0.01 .* randn(stream,120,3);
+    dataset.IndexName = "Index";
+    dataset.IndexReturns = 0.01 .* randn(stream,120,1);
+    dataset.DefaultDates(3) = dataset.Dates(96);
+
+    if (state_variables)
+        dataset.StateVariableNames = "State";
+        dataset.StateVariables = randn(stream,120,1);
+    end
+
+    save(configuration.Dataset,'dataset');
+    test_case.TestData.Dataset = load_dataset(configuration.Dataset);
+
+end
+
+function configuration = install_regime_switching_dataset(test_case,states)
+
+    raw = test_case.TestData.Raw;
+    raw.measures.component.enabled = false;
+    raw.measures.component.analyze = false;
+    raw.measures.regime_switching.enabled = true;
+    raw.measures.regime_switching.analyze = false;
+    raw.measures.regime_switching.two_states = states(1);
+    raw.measures.regime_switching.three_states = states(2);
+    raw.measures.regime_switching.four_states = states(3);
+    test_case.TestData.Raw = raw;
+    configuration = write_configuration(test_case,raw);
+
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = datetime(2020,1,(1:180).');
+    stream = RandStream('mt19937ar','Seed',23);
+    volatility = repmat([0.025 .* ones(15,1); 0.008 .* ones(15,1)],6,1);
+    dataset.Returns = volatility .* randn(stream,180,3);
+    dataset.DefaultDates(3) = dataset.Dates(146);
+
+    save(configuration.Dataset,'dataset');
+    test_case.TestData.Dataset = load_dataset(configuration.Dataset);
+
+end
+
+function configuration = install_bubbles_detection_dataset(test_case)
+
+    raw = test_case.TestData.Raw;
+    raw.measures.component.enabled = false;
+    raw.measures.component.analyze = false;
+    raw.measures.bubbles_detection.enabled = true;
+    raw.measures.bubbles_detection.analyze = false;
+    raw.measures.bubbles_detection.cv_method = 'wild_bootstrap';
+    raw.measures.bubbles_detection.max_lag = 0;
+    raw.measures.bubbles_detection.lag_selection = 'fixed';
+    raw.measures.bubbles_detection.min_bubble_duration = 3;
+    test_case.TestData.Raw = raw;
+    configuration = write_configuration(test_case,raw);
+
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = datetime(2020,1,(1:30).');
+    stream = RandStream('mt19937ar','Seed',27);
+    dataset.Returns = 0.015 .* randn(stream,30,3);
+    dataset.Prices = 100 .* exp(cumsum(dataset.Returns,1));
+    dataset.Capitalizations = dataset.Prices .* [10 20 30];
+    dataset.Currency = "USD";
+    dataset.DefaultDates(3) = dataset.Dates(25);
+    dataset.Prices(25:end,3) = NaN;
+    dataset.Returns(25:end,3) = NaN;
+
+    save(configuration.Dataset,'dataset');
+    test_case.TestData.Dataset = load_dataset(configuration.Dataset);
+
+end
+
+function configuration = install_liquidity_dataset(test_case,state_variables,mem)
+
+    raw = test_case.TestData.Raw;
+    raw.measures.component.enabled = false;
+    raw.measures.component.analyze = false;
+    raw.measures.liquidity.enabled = true;
+    raw.measures.liquidity.analyze = false;
+    raw.measures.liquidity.long_window_length = 90;
+    raw.measures.liquidity.medium_window_length = 21;
+    raw.measures.liquidity.short_window_length = 5;
+    raw.measures.liquidity.mem_type = mem;
+    raw.measures.liquidity.roll_sweeps = 500;
+    test_case.TestData.Raw = raw;
+    configuration = write_configuration(test_case,raw);
+
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = datetime(2020,1,1) + days((0:101).');
+    stream = RandStream('mt19937ar','Seed',29);
+    dataset.Returns = 0.015 .* randn(stream,102,3);
+    dataset.Prices = 100 .* exp(cumsum(dataset.Returns,1));
+    dataset.Volumes = 1e5 .* (1 + rand(stream,102,3));
+    dataset.Capitalizations = dataset.Prices .* [1e5 2e5 3e5];
+    dataset.Currency = "USD";
+    dataset.DefaultDates(3) = dataset.Dates(96);
+    dataset.Returns(96:end,3) = NaN;
+    dataset.Prices(96:end,3) = NaN;
+    dataset.Volumes(96:end,3) = NaN;
+
+    if (state_variables)
+        dataset.StateVariableNames = "State";
+        dataset.StateVariables = 0.5 + rand(stream,102,1);
     end
 
     save(configuration.Dataset,'dataset');

@@ -18,8 +18,8 @@
   },
   "measures": {
     "bubbles_detection": {
-      "enabled": false,
-      "analyze": false,
+      "enabled": true,
+      "analyze": true,
       "compare": false,
       "cv_method": "wild_bootstrap",
       "cv_quantile": 0.95,
@@ -95,7 +95,7 @@
       "scca_confidence_level": 0.95
     },
     "liquidity": {
-      "enabled": false,
+      "enabled": true,
       "analyze": false,
       "compare": false,
       "long_window_length": 252,
@@ -125,8 +125,8 @@
       "forecast_horizon": 4
     },
     "tail_dependence": {
-      "enabled": true,
-      "analyze": true,
+      "enabled": false,
+      "analyze": false,
       "compare": false,
       "window_length": 252,
       "tail_fraction": 0.1,

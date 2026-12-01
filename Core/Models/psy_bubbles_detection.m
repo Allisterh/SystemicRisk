@@ -65,7 +65,7 @@ function [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection_internal(y,cvm
     r0 = 0.01 + (1.8 / sqrt(t));
     w = floor(r0 * t);
 
-    bsadfs = psy_test(y,w,lag_max,lag_sel,true);
+    bsadfs = psy_test(y,w,lag_max,lag_sel);
 
     if (strcmp(cvm,'FS'))
         cvs = critical_values_fs(t,w,cvq,lag_max,lag_sel);
@@ -156,8 +156,8 @@ function [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection_internal(y,cvm
 
         [~,peak] = max(y(bubble_start+1:bubble_end));
         bubbles_peak(i) = bubble_start + peak;
-        bubbles_duration_boom(i) = peak;
-        bubbles_duration_burst(i) = bubble_duration - peak;
+        bubbles_duration_boom(i) = peak + 1;
+        bubbles_duration_burst(i) = bubble_duration - peak - 1;
 
         bubbles(bubble_start:bubble_end) = true;
     
@@ -283,8 +283,8 @@ function cvs = critical_values_fs(t,w,cvq,lag_max,lag_sel)
 
     z = zeros(m,t - w + 1);
 
-    parfor i = 1:m
-        z(i,:) = psy_test(y(:,i),w,lag_max,lag_sel,false);
+    for i = 1:m
+        z(i,:) = psy_test(y(:,i),w,lag_max,lag_sel);
     end
 
     cvs = quantile(z,cvq).';
@@ -331,15 +331,15 @@ function cvs = critical_values_wb(y,w,cvq,lag_max,lag_sel)
 
     z = zeros(m,2);
 
-    parfor i = 1:m
-        z(i,:) = psy_test(yb(:,i),w,lag_max,lag_sel,false);
+    for i = 1:m
+        z(i,:) = psy_test(yb(:,i),w,lag_max,lag_sel);
     end
 
     cvs = ones(t - w + 1,1) .* quantile(max(z,[],2),cvq);
 
 end
 
-function bsadfs = psy_test(y,w,lag_max,lag_sel,parallel)
+function bsadfs = psy_test(y,w,lag_max,lag_sel)
 
     t = length(y);
     y_slices = cell(t,1);
@@ -350,36 +350,20 @@ function bsadfs = psy_test(y,w,lag_max,lag_sel,parallel)
 
     bsadfs = NaN(t,1);
 
-    if (parallel)
-        parfor i = w:t
-            yi = y_slices{i};
-            k = i - w + 1;
-    
-            v_bsadfs = zeros(k,1);
-            
-            for j = 1:k
-                [~,~,stat,~] = adf(false,yi(j:end),lag_max,lag_sel);  
-                v_bsadfs(j) = stat;
-            end
-            
-            bsadfs(i) = max(v_bsadfs);
+    for i = w:t
+        yi = y_slices{i};
+        k = i - w + 1;
+
+        v_bsadfs = zeros(k,1);
+        
+        for j = 1:k
+            [~,~,stat,~] = adf(false,yi(j:end),lag_max,lag_sel);  
+            v_bsadfs(j) = stat;
         end
-    else
-        for i = w:t
-            yi = y_slices{i};
-            k = i - w + 1;
-    
-            v_bsadfs = zeros(k,1);
-            
-            for j = 1:k
-                [~,~,stat,~] = adf(false,yi(j:end),lag_max,lag_sel);  
-                v_bsadfs(j) = stat;
-            end
-            
-            bsadfs(i) = max(v_bsadfs);
-        end
+        
+        bsadfs(i) = max(v_bsadfs);
     end
-    
+
     bsadfs = bsadfs(w:t);
 
 end
