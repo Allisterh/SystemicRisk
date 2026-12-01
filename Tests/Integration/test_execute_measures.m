@@ -56,7 +56,7 @@ end
 function test_unmigrated_family(test_case)
 
     configuration = test_case.TestData.Configuration;
-    configuration.Measures.CrossSectional.Enabled = true;
+    configuration.Measures.CrossEntropy.Enabled = true;
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:UnsupportedExecution');
     verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
 
@@ -1188,6 +1188,88 @@ function test_bubbles_detection_breakdown_durations(test_case)
 
 end
 
+function test_cross_sectional_execution_round_trip(test_case)
+
+    configuration = install_cross_sectional_dataset(test_case,true);
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    assertEqual(test_case,fieldnames(results),{'CrossSectional'});
+    result = results.CrossSectional;
+    verifyEqual(test_case,result.ObservationIndices,{(1:180).';(1:180).';(1:160).'});
+    verifySize(test_case,result.RankingConcordance,[9 9]);
+    verifySize(test_case,result.RankingStability,[1 9]);
+    verifySize(test_case,result.CAViaRIRFM,[3 1]);
+    verifySize(test_case,result.CAViaRIRMF,[3 1]);
+    dataset = test_case.TestData.Dataset;
+    settings = configuration.Measures.CrossSectional;
+    expected = dataset.Liabilities - ((1 - settings.SeparateAccountsFraction) .* dataset.SeparateAccounts);
+    verifyEqual(test_case,result.TargetLiabilities,expected);
+    dates = datenum(dataset.Dates); %#ok<DATNM>
+    expected = forward_roll_data(dataset.Liabilities,dates,settings.LiabilityRollMonths) - ((1 - settings.SeparateAccountsFraction) .* forward_roll_data(dataset.SeparateAccounts,dates,settings.LiabilityRollMonths));
+    verifyEqual(test_case,result.TargetLiabilitiesRolled,expected);
+    caps = dataset.Capitalizations;
+    caps(161:end,3) = NaN;
+    weights = max(0,caps ./ repmat(sum(caps,2,'omitnan'),1,3));
+    measures = {'Beta','VaR','ES','CAViaR','CoVaR','DeltaCoVaR','MES','SES','SRISK'};
+
+    for j = 1:numel(measures)
+        field = measures{j};
+        values = result.(field);
+        verifySize(test_case,values,[180 3]);
+        verifyTrue(test_case,all(isnan(values(161:end,3))));
+        verifyTrue(test_case,isequaln(result.(['Average' field]),sum(values .* weights,2,'omitnan')));
+    end
+
+    for i = 1:3
+        verifySize(test_case,result.CAViaRIRFM{i},[200 3]);
+        verifySize(test_case,result.CAViaRIRMF{i},[200 3]);
+    end
+
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,"cross_sectional");
+    verifyTrue(test_case,isequaln(loaded,results));
+    verifyTrue(test_case,isfile(fullfile(directory,'cross_sectional.mat')));
+    result.Beta(161,3) = 0;
+    save(fullfile(directory,'cross_sectional.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidCrossSectionalResult');
+
+end
+
+function test_cross_sectional_invalid_dataset(test_case)
+
+    configuration = install_cross_sectional_dataset(test_case,false);
+    dataset = test_case.TestData.Dataset;
+    missing = rmfield(dataset,'IndexReturns');
+    verifyError(test_case,@()run_cross_sectional(missing,configuration,[]),'SystemicRisk:InvalidCrossSectionalDataset');
+    missing = rmfield(dataset,'Liabilities');
+    verifyError(test_case,@()run_cross_sectional(missing,configuration,[]),'SystemicRisk:InvalidCrossSectionalDataset');
+    dataset.DefaultDates(1) = dataset.Dates(4);
+    verifyError(test_case,@()run_cross_sectional(dataset,configuration,[]),'SystemicRisk:InvalidCrossSectionalDataset');
+    dataset = test_case.TestData.Dataset;
+    dataset.Capitalizations(1,1) = 0;
+    verifyError(test_case,@()run_cross_sectional(dataset,configuration,[]),'SystemicRisk:InvalidCrossSectionalDataset');
+
+end
+
+function test_cross_sectional_multi_family_execution(test_case)
+
+    install_cross_sectional_dataset(test_case,false);
+    raw = test_case.TestData.Raw;
+    raw.measures.connectedness.enabled = true;
+    raw.measures.connectedness.analyze = false;
+    raw.measures.connectedness.window_length = 21;
+    raw.output.save = false;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Connectedness';'CrossSectional'});
+    verifyEqual(test_case,results.Connectedness.ExecutionSerial,results.CrossSectional.ExecutionSerial);
+    verifyEqual(test_case,results.CrossSectional.TargetLiabilities,test_case.TestData.Dataset.Liabilities);
+    verifyEqual(test_case,directory,"");
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+
+end
+
 function [results,directory] = execute(test_case,configuration)
 
     [results,directory] = execute_measures(configuration,test_case.TestData.Dataset,test_case.TestData.Root,test_case.TestData.Path);
@@ -1460,6 +1542,41 @@ function configuration = install_liquidity_dataset(test_case,state_variables,mem
     if (state_variables)
         dataset.StateVariableNames = "State";
         dataset.StateVariables = 0.5 + rand(stream,102,1);
+    end
+
+    save(configuration.Dataset,'dataset');
+    test_case.TestData.Dataset = load_dataset(configuration.Dataset);
+
+end
+
+function configuration = install_cross_sectional_dataset(test_case,state_variables)
+
+    raw = test_case.TestData.Raw;
+    raw.measures.component.enabled = false;
+    raw.measures.component.analyze = false;
+    raw.measures.cross_sectional.enabled = true;
+    raw.measures.cross_sectional.analyze = false;
+    raw.measures.cross_sectional.confidence_level = 0.95;
+    raw.measures.cross_sectional.liability_roll_months = 3;
+    test_case.TestData.Raw = raw;
+    configuration = write_configuration(test_case,raw);
+
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = datetime(2020,1,1) + days((0:179).');
+    stream = RandStream('mt19937ar','Seed',53);
+    dataset.IndexName = "Market";
+    dataset.IndexReturns = 0.012 .* randn(stream,180,1);
+    dataset.Returns = dataset.IndexReturns .* [0.6 0.9 1.2] + 0.01 .* randn(stream,180,3);
+    dataset.Capitalizations = 1e6 .* exp(cumsum(dataset.Returns,1)) .* [1 2 3];
+    dataset.Liabilities = 1e7 .* (1 + 0.1 .* rand(stream,180,3));
+    dataset.Currency = "USD";
+    dataset.DefaultDates(3) = dataset.Dates(161);
+    dataset.Returns(161:end,3) = NaN;
+
+    if (state_variables)
+        dataset.SeparateAccounts = 0.1 .* dataset.Liabilities;
+        dataset.StateVariableNames = ["State1","State2"];
+        dataset.StateVariables = randn(stream,180,2);
     end
 
     save(configuration.Dataset,'dataset');

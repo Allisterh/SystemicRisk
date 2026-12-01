@@ -1,228 +1,130 @@
+% Executes Cross Quantilogram Measures using the canonical dataset and configuration.
+%
 % [INPUT]
-% ds = A structure representing the dataset.
-% sn = A string representing the serial number of the result file.
-% temp = A string representing the full path to the Excel spreadsheet used as template for the result file.
-% out = A string representing the full path to the Excel spreadsheet to which the results are written, eventually replacing the previous ones.
-% bw = An integer [21,252] representing the dimension of each rolling window (optional, default=252).
-% a = A float [0.01,0.10] representing the target quantile (optional, default=0.05).
-% lags = An integer [10,60] representing the maximum number of lags (optional, default=60).
-% cim = A string representing the computational approach of confidence intervals (optional, default='SB'):
-%   - 'SB' for stationary bootstrap;
-%   - 'SN' for self-normalization.
-% cis = Optional argument representing the significance level of confidence intervals and whose value depends on the the chosen computational approach:
-%   - for stationary bootstrap cross-quantilograms, a float (0.0,0.1] (default=0.050);
-%   - for self-normalization cross-quantilograms, a float {0.005;0.010;0.025;0.050;0.100} (default=0.050).
-% cip = Optional argument whose type depends on the chosen computational approach:
-%   - for stationary bootstrap cross-quantilograms, an integer [10,1000] representing the number of bootstrap iterations of confidence intervals (default=100);
-%   - for self-normalization cross-quantilograms, a float {0.00;0.01;0.03;0.05;0.10;0.15;0.20;0.30} representing the minimum subsample size, as a fraction, for confidence intervals (default=0.10).
-% analyze = A boolean that indicates whether to analyse the results and display plots (optional, default=false).
+% dataset = A canonical dataset returned by load_dataset.
+% configuration = A canonical configuration returned by load_configuration.
+% pool = The process-based parallel pool, or [] in serial mode.
 %
 % [OUTPUT]
-% result = A structure representing the original dataset inclusive of intermediate and final calculations.
-% stopped = A boolean that indicates whether the process has been stopped through user input.
+% result = A structure containing final Cross Quantilogram calculations.
+% stopped = A boolean indicating whether execution was cancelled.
+%
+% [NOTES]
+% Each firm uses its complete pre-default sample and the benchmark series.
+% The third dimension contains the estimate, lower bound and upper bound.
+% Execution metadata is assigned centrally.
 
-function [result,stopped] = run_cross_quantilogram(varargin)
+function [result,stopped] = run_cross_quantilogram(dataset,configuration,pool)
 
-    persistent ip;
-
-    if (isempty(ip))
-        ip = inputParser();
-        ip.addRequired('ds',@(x)validateattributes(x,{'struct'},{'nonempty'}));
-        ip.addRequired('sn',@(x)validateattributes(x,{'char'},{'nonempty' 'size' [1 NaN]}));
-        ip.addRequired('temp',@(x)validateattributes(x,{'char'},{'nonempty' 'size' [1 NaN]}));
-        ip.addRequired('out',@(x)validateattributes(x,{'char'},{'nonempty' 'size' [1 NaN]}));
-        ip.addOptional('bw',252,@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 21 '<=' 252 'scalar'}));
-        ip.addOptional('a',0.05,@(x)validateattributes(x,{'double'},{'real' 'finite' '>=' 0.01 '<=' 0.10 'scalar'}));
-        ip.addOptional('lags',60,@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 10 '<=' 60 'scalar'}));
-        ip.addOptional('cim','SB',@(x)any(validatestring(x,{'SB' 'SN'})));
-        ip.addOptional('cis',0.050,@(x)validateattributes(x,{'double'},{'real' 'finite'}));
-        ip.addOptional('cip',[],@(x)validateattributes(x,{'double'},{'real' 'finite'}));
-        ip.addOptional('analyze',false,@(x)validateattributes(x,{'logical'},{'scalar'}));
+    arguments
+        dataset
+        configuration
+        pool
     end
 
-    ip.parse(varargin{:});
-
-    ipr = ip.Results;
-    ds = validate_dataset(ipr.ds,'CrossQuantilogram');
-    sn = ipr.sn;
-    temp = validate_template(ipr.temp);
-    out = validate_output(ipr.out);
-    bw = ipr.bw;
-    a = ipr.a;
-    lags = ipr.lags;
-    [cim,cis,cip] = validate_ci(ipr.cim,ipr.cis,ipr.cip);
-    analyze = ipr.analyze;
-
-    nargoutchk(1,2);
-
-    [result,stopped] = run_cross_quantilogram_internal(ds,sn,temp,out,bw,a,lags,cim,cis,cip,analyze);
-
-end
-
-function [result,stopped] = run_cross_quantilogram_internal(ds,sn,temp,out,bw,a,lags,cim,cis,cip,analyze)
+    settings = configuration.Measures.CrossQuantilogram;
+    execution = configuration.Execution;
+    [ds,task_arguments] = prepare_execution(dataset,settings,execution);
 
     result = [];
-    stopped = false;
-    e = [];
-
-    ds = initialize(ds,sn,bw,a,lags,cim,cis,cip);
-    n = ds.N;
-    t = ds.T;
-
-    rng(double(bitxor(uint16('T'),uint16('B'))));
-    cleanup_1 = onCleanup(@()rng('default'));
-
-    bar = waitbar(0,'Initializing cross-quantilogram measures...','CreateCancelBtn',@(src,event)setappdata(gcbf(),'Stop', true));
-    setappdata(bar,'Stop',false);
-    cleanup_2 = onCleanup(@()delete(bar));
-
-    pause(1);
-    waitbar(0,bar,'Calculating cross-quantilogram measures...');
-    pause(1);
-
-    try
-
-        idx = ds.Index;
-        r = ds.Returns;
-
-        futures(1:n) = parallel.FevalFuture;
-        futures_max = 0;
-        futures_results = cell(n,1);
-
-        if (ds.PI)
-            sv = ds.StateVariables;
-
-            for i = 1:n
-                offset = min(ds.Defaults(i) - 1,t);
-                idx_i = idx(1:offset);
-                r_i = r(1:offset,i);
-                sv_i = sv(1:offset,:);
-
-                futures(i) = parfeval(@main_loop,1,idx_i,r_i,sv_i,ds.A,ds.Lags,ds.CIM,ds.CIS,ds.CIP);
-            end
-        else
-            for i = 1:n
-                offset = min(ds.Defaults(i) - 1,t);
-                idx_i = idx(1:offset);
-                r_i = r(1:offset,i);
-
-                futures(i) = parfeval(@main_loop,1,idx_i,r_i,[],ds.A,ds.Lags,ds.CIM,ds.CIS,ds.CIP);
-            end
-        end
-
-        for i = 1:n
-            if (getappdata(bar,'Stop'))
-                stopped = true;
-                break;
-            end
-
-            [future_index,value] = fetchNext(futures);
-            futures_results{future_index} = value;
-
-            futures_max = max([future_index futures_max]);
-            waitbar((futures_max - 1) / n,bar);
-
-            if (getappdata(bar,'Stop'))
-                stopped = true;
-                break;
-            end
-        end
-
-    catch e
-    end
-
-    try
-        cancel(futures);
-    catch
-    end
-
-    if (~isempty(e))
-        delete(bar);
-        rethrow(e);
-    end
+    [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating cross-quantilogram measures...');
+    [task_results,stopped] = execute_family_tasks(@compute_task,task_arguments,execution.Mode,pool,bar,[0 1]);
 
     if (stopped)
-        delete(bar);
         return;
     end
 
-    pause(1);
-    waitbar(1,bar,'Finalizing cross-quantilogram measures...');
-    pause(1);
+    stopped = update_family_progress(bar,1,'Finalizing cross-quantilogram measures...');
 
-    try
-        ds = finalize(ds,futures_results);
-    catch e
-        delete(bar);
-        rethrow(e);
+    if (stopped)
+        return;
     end
 
-    pause(1);
-    waitbar(1,bar,'Writing cross-quantilogram measures...');
-    pause(1);
+    assembled = finalize(ds,task_results);
+    stopped = update_family_progress(bar);
 
-    try
-        write_results(ds,temp,out);
-        delete(bar);
-    catch e
-        delete(bar);
-        rethrow(e);
+    if (stopped)
+        return;
     end
 
-    if (analyze)
-        analyze_result(ds);
+    result = assembled;
+
+end
+
+function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
+
+    [t,n] = size(dataset.Returns);
+    lags = settings.MaxLag;
+
+    if (~isfield(dataset,'IndexReturns'))
+        error('SystemicRisk:InvalidCrossQuantilogramDataset','Cross Quantilogram requires benchmark index returns.');
     end
 
-    result = ds;
+    if (settings.ConfidenceMethod == "stationary_bootstrap")
+        cim = 'SB';
+        cis = settings.SignificanceLevelSB;
+        cip = settings.BootstrapIterations;
+    else
+        cim = 'SN';
+        cis = settings.SignificanceLevelSN;
+        cip = settings.MinSubsampleFraction;
+    end
+
+    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
+    sample_lengths = repmat(t,1,n);
+    present = ~isnan(offsets);
+    sample_lengths(present) = offsets(present) - 1;
+
+    ds = struct();
+    ds.N = n;
+    ds.Lags = lags;
+    ds.PI = isfield(dataset,'StateVariables');
+    ds.ObservationIndices = cell(n,1);
+    task_arguments = cell(n,1);
+
+    for i = 1:n
+        len = sample_lengths(i) - lags;
+
+        if (len < 2)
+            error('SystemicRisk:InvalidCrossQuantilogramDataset','Firm %d has insufficient pre-default observations for the maximum lag.',i);
+        end
+
+        if (strcmp(cim,'SB'))
+            m_max = ceil(sqrt(len)) + max(sqrt(log10(len)),5);
+
+            if (len - m_max < 2)
+                error('SystemicRisk:InvalidCrossQuantilogramDataset','Firm %d has insufficient lag-adjusted observations for stationary bootstrap block-length estimation.',i);
+            end
+        end
+
+        indices = (1:sample_lengths(i)).';
+        r = dataset.Returns(indices,i);
+        idx = dataset.IndexReturns(indices);
+        sv = [];
+
+        if (ds.PI)
+            sv = dataset.StateVariables(indices,:);
+        end
+
+        if (any(~isfinite(r)) || any(~isfinite(idx)) || any(~isfinite(sv(:))))
+            error('SystemicRisk:InvalidCrossQuantilogramDataset','Firm %d has non-finite values in its pre-default sample.',i);
+        end
+
+        ds.ObservationIndices{i} = indices;
+        task_arguments{i} = {idx,r,sv,settings.Quantile,lags,cim,cis,cip,execution.RandomSeed,i};
+    end
 
 end
 
 %% PROCESS
 
-function ds = initialize(ds,sn,bw,a,lags,cim,cis,cip)
+function window_results = compute_task(idx,r,sv,a,lags,cim,cis,cip,seed,firm_index)
 
-    n = ds.N;
-
-    ds.Result = 'CrossQuantilogram';
-    ds.ResultDate = now(); %#ok<TNOW1> 
-    ds.ResultAnalysis = @(ds)analyze_result(ds);
-    ds.ResultSerial = sn;
-
-    ds.A = a;
-    ds.BW = bw;
-    ds.CIM = cim;
-    ds.CIP = cip;
-    ds.CIS = cis;
-    ds.Lags = lags;
-    ds.PI = ~isempty(ds.StateVariables);
-
-    label = [' (' ds.CIM ', ' num2str(ds.CIS) ', P=' num2str(ds.CIP) ')'];
-
-    ds.LabelsMeasuresSimple = {'Full From' 'Full To'};
-    ds.LabelsMeasures = {['Full From' label] ['Full To' label]};
-
-    ds.LabelsSheetsSimple = ds.LabelsMeasuresSimple;
-    ds.LabelsSheets = ds.LabelsMeasures;
-
-    ds.CQFullFrom = NaN(lags,n,3);
-    ds.CQFullTo = NaN(lags,n,3);
-
-    if (ds.PI)
-        ds.LabelsMeasuresSimple = [ds.LabelsMeasuresSimple {'Partial From' 'Partial To'}];
-        ds.LabelsMeasures = [ds.LabelsMeasures {['Partial From' label] ['Partial To' label]}];
-
-        ds.LabelsSheetsSimple = ds.LabelsMeasuresSimple;
-        ds.LabelsSheets = ds.LabelsMeasures;
-
-        ds.CQPartialFrom = NaN(lags,n,3);
-        ds.CQPartialTo = NaN(lags,n,3);
-    end
-
-    ds.ComparisonReferences = {};
-
-end
-
-function window_results = main_loop(idx,r,sv,a,lags,cim,cis,cip)
+    previous_stream = RandStream.getGlobalStream();
+    cleanup_stream = onCleanup(@()RandStream.setGlobalStream(previous_stream));
+    stream = RandStream('Threefry','Seed',seed);
+    stream.Substream = firm_index;
+    RandStream.setGlobalStream(stream);
 
     window_results = struct();
 
@@ -278,249 +180,28 @@ function window_results = main_loop(idx,r,sv,a,lags,cim,cis,cip)
 
 end
 
-function ds = finalize(ds,results)
+function result = finalize(ds,results)
 
-    n = ds.N;
-
-    for i = 1:n
-        result = results{i};
-
-        for j = 1:3
-            ds.CQFullFrom(:,i,j) = result.CQFull(:,1,j);
-            ds.CQFullTo(:,i,j) = result.CQFull(:,2,j);
-        end
-    end
+    result = struct();
+    result.CQFullFrom = NaN(ds.Lags,ds.N,3);
+    result.CQFullTo = NaN(ds.Lags,ds.N,3);
 
     if (ds.PI)
-        for i = 1:n
-            result = results{i};
+        result.CQPartialFrom = NaN(ds.Lags,ds.N,3);
+        result.CQPartialTo = NaN(ds.Lags,ds.N,3);
+    end
 
-            for j = 1:3
-                ds.CQPartialFrom(:,i,j) = result.CQPartial(:,1,j);
-                ds.CQPartialTo(:,i,j) = result.CQPartial(:,2,j);
-            end
+    for i = 1:ds.N
+        task = results{i};
+        result.CQFullFrom(:,i,:) = task.CQFull(:,1,:);
+        result.CQFullTo(:,i,:) = task.CQFull(:,2,:);
+
+        if (ds.PI)
+            result.CQPartialFrom(:,i,:) = task.CQPartial(:,1,:);
+            result.CQPartialTo(:,i,:) = task.CQPartial(:,2,:);
         end
     end
 
-end
-
-function write_results(ds,temp,out)
-
-    [out_path,~,~] = fileparts(out);
-
-    try
-        if (exist(out_path,'dir') ~= 7)
-            mkdir(out_path);
-        end
-
-        if (exist(out,'file') == 2)
-            delete(out);
-        end
-    catch
-        error('A system I/O error occurred while writing the results.');
-    end
-
-    copy_result = copyfile(temp,out,'f');
-
-    if (copy_result == 0)
-        error('The output file could not be created from the template file.');
-    end
-
-    lags = num2cell(repelem(1:ds.Lags,1,3).');
-    labels = repmat({'CQ' 'Lower CI' 'Upper CI'},1,ds.Lags).';
-    row_headers = [labels lags];
-
-    vars = [row_headers num2cell(reshape(permute(ds.CQFullFrom,[3 1 2]),ds.Lags * 3,ds.N))];
-    tab = cell2table(vars,'VariableNames',[{'Value' 'Lag'} ds.FirmNames]);
-    writetable(tab,out,'FileType','spreadsheet','Sheet',ds.LabelsSheetsSimple{1},'WriteRowNames',true);
-
-    vars = [row_headers num2cell(reshape(permute(ds.CQFullTo,[3 1 2]),ds.Lags * 3,ds.N))];
-    tab = cell2table(vars,'VariableNames',[{'Value' 'Lag'} ds.FirmNames]);
-    writetable(tab,out,'FileType','spreadsheet','Sheet',ds.LabelsSheetsSimple{2},'WriteRowNames',true);
-
-    if (ds.PI)
-        vars = [row_headers num2cell(reshape(permute(ds.CQPartialFrom,[3 1 2]),ds.Lags * 3,ds.N))];
-        tab = cell2table(vars,'VariableNames',[{'Value' 'Lag'} ds.FirmNames]);
-        writetable(tab,out,'FileType','spreadsheet','Sheet',ds.LabelsSheetsSimple{3},'WriteRowNames',true);
-
-        vars = [row_headers num2cell(reshape(permute(ds.CQPartialTo,[3 1 2]),ds.Lags * 3,ds.N))];
-        tab = cell2table(vars,'VariableNames',[{'Value' 'Lag'} ds.FirmNames]);
-        writetable(tab,out,'FileType','spreadsheet','Sheet',ds.LabelsSheetsSimple{4},'WriteRowNames',true);
-    end
-
-    worksheets_batch(out,ds.LabelsSheetsSimple,ds.LabelsSheets);
-
-end
-
-%% PLOTTING
-
-function analyze_result(ds)
-
-    safe_plot(@(id)plot_sequence(ds,'Full',id));
-
-    if (ds.PI)
-        safe_plot(@(id)plot_sequence(ds,'Partial',id));
-    end
-
-end
-
-function plot_sequence(ds,target,id)
-
-    n = ds.N;
-    lags = ds.Lags;
-    cq_from_all = ds.(['CQ' target 'From']);
-    cq_to_all = ds.(['CQ' target 'To']);
-
-    data = [repmat({(1:lags).'},1,n); cell(6,n)];
-
-    if (strcmp(target,'Full'))
-        plots_title = [repmat(ds.LabelsMeasures(1),1,n); repmat(ds.LabelsMeasures(2),1,n)];
-    else
-        plots_title = [repmat(ds.LabelsMeasures(3),1,n); repmat(ds.LabelsMeasures(4),1,n)];
-    end
-
-    for i = 1:n
-        for j = 2:4
-            data{j,i} = cq_from_all(:,i,j-1);
-        end
-
-        for j = 5:7
-            data{j,i} = cq_to_all(:,i,j-4);
-        end
-    end
-
-    x_limits = [0.3 (lags + 0.7)];
-
-    if (lags <= 10)
-        x_tick = 1:lags;
-    elseif (lags <= 20)
-        x_tick = [1 5:5:lags];
-    else
-        x_tick = [1 10:10:lags];
-    end
-
-    if (ds.PI)
-        y_limits = plot_limits([ds.CQFullFrom(:) ds.CQFullTo(:) ds.CQPartialFrom(:) ds.CQPartialTo(:)],0.1);
-    else
-        y_limits = plot_limits([ds.CQFullFrom(:) ds.CQFullTo(:)],0.1);
-    end
-
-    y_tick_labels = @(x)sprintf('%.2f',x);
-
-    core = struct();
-
-    core.N = n;
-    core.Data = data;
-    core.Function = @(subs,data)plot_function(subs,data);
-
-    core.OuterTitle = ['Cross-Quantilogram Measures > ' target ' Cross-Quantilograms'];
-    core.InnerTitle = [target ' Cross-Quantilograms'];
-    core.SequenceTitles = ds.FirmNames;
-
-    core.PlotsAllocation = [2 1];
-    core.PlotsSpan = {1 2};
-    core.PlotsTitle = plots_title;
-
-    core.XDates = {[] []};
-    core.XGrid = {false false};
-    core.XLabel = {[] []};
-    core.XLimits = {x_limits x_limits};
-    core.XRotation = {[] []};
-    core.XTick = {x_tick x_tick};
-    core.XTickLabels = {[] []};
-
-    core.YGrid = {false false};
-    core.YLabel = {[] []};
-    core.YLimits = {y_limits y_limits};
-    core.YRotation = {[] []};
-    core.YTick = {[] []};
-    core.YTickLabels = {y_tick_labels y_tick_labels};
-
-    sequential_plot(core,id);
-
-    function plot_function(subs,data)
-
-        x = data{1};
-        cq_from = data{2};
-        cq_from_cl = data{3};
-        cq_from_ch = data{4};
-        cq_to = data{5};
-        cq_to_cl = data{6};
-        cq_to_ch = data{7};
-
-		sub_1 = subs(1);
-        bar(sub_1,x,cq_from,0.6,'EdgeColor','none','FaceColor',[0.749 0.862 0.933]);
-        hold(sub_1,'on');
-            plot(sub_1,x,cq_from_cl,'Color',[1.000 0.400 0.400],'LineWidth',1);
-            plot(sub_1,x,cq_from_ch,'Color',[1.000 0.400 0.400],'LineWidth',1);
-        hold(sub_1,'off');
-
-		sub_2 = subs(2);
-        bar(sub_2,x,cq_to,0.6,'EdgeColor','none','FaceColor',[0.749 0.862 0.933]);
-        hold(sub_2,'on');
-            plot(sub_2,x,cq_to_cl,'Color',[1.000 0.400 0.400],'LineWidth',1);
-            plot(sub_2,x,cq_to_ch,'Color',[1.000 0.400 0.400],'LineWidth',1);
-        hold(sub_2,'off');
-
-    end
-
-end
-
-%% VALIDATION
-
-function [cim,cis,cip] = validate_ci(cim,cis,cip)
-
-    if (strcmp(cim,'SB'))
-        validateattributes(cis,{'double'},{'real' 'finite' '>' 0 '<=' 0.1 'scalar'});
-
-        if (isempty(cip))
-            cip = 100;
-        else
-            validateattributes(cip,{'double'},{'real' 'finite' 'integer' '>=' 10 '<=' 1000 'scalar'});
-        end
-    else
-        validateattributes(cis,{'double'},{'real' 'finite' 'scalar'});
-        cis_allowed = [0.005 0.010 0.025 0.050 0.100];
-
-        if (~ismember(cis,cis_allowed))
-            cis_allowed_text = [sprintf('%.3f',cis_allowed(1)) sprintf(', %.3f',cis_allowed(2:end))];
-            error(['The value of ''cis'' is invalid. Expected input to have one of the following values: ' cis_allowed_text '.']);
-        end
-
-        if (isempty(cip))
-            cip = 0.10;
-        else
-            validateattributes(cip,{'double'},{'real' 'finite' 'scalar'});
-            cip_allowed = [0.00 0.01 0.03 0.05 0.10 0.15 0.20 0.30];
-
-            if (~ismember(cip,cip_allowed))
-                cip_allowed_text = [sprintf('%.2f',cip_allowed(1)) sprintf(', %.2f',cip_allowed(2:end))];
-                error(['The value of ''cip'' is invalid. Expected input to have one of the following values: ' cip_allowed_text '.']);
-            end
-        end
-    end
-
-end
-
-function out = validate_output(out)
-
-    [path,name,extension] = fileparts(out);
-
-    if (~strcmpi(extension,'.xlsx'))
-        out = fullfile(path,[name extension '.xlsx']);
-    end
-
-end
-
-function temp = validate_template(temp)
-
-    sheets = {'Full From' 'Full To' 'Partial From' 'Partial To'};
-    file_sheets = validate_xls(temp,'T');
-
-    if (~all(ismember(sheets,file_sheets)))
-        error(['The template must contain the following sheets: ' sheets{1} sprintf(', %s',sheets{2:end}) '.']);
-    end
-
-    worksheets_batch(temp,sheets);
+    result.ObservationIndices = ds.ObservationIndices;
 
 end

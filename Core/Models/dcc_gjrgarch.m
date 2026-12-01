@@ -60,8 +60,6 @@ function [p,h,e,dcc_params,gjr_params] = dcc_gjrgarch_internal(data,dcc_q,dcc_p,
         gjr_options = optimset(optimset(@fmincon),'Algorithm','sqp','Diagnostics','off','Display','off','LargeScale','off','MaxSQPIter',1000,'TolFun',1e-6);
     end
 
-    up = isempty(getCurrentTask());
-
     [t,n] = size(data);
 
     for i = 1:n
@@ -84,101 +82,57 @@ function [p,h,e,dcc_params,gjr_params] = dcc_gjrgarch_internal(data,dcc_q,dcc_p,
     h = zeros(t,n);
     e = zeros(t,n);
 
-    if (up)
-        parfor i = 1:n
-            data_i = data(:,i);
+    for i = 1:n
+        data_i = data(:,i);
 
-            [gjr_p,gjr_h] = gjrgarch(data_i,arch_q(i),garch_p(i),options);
-            gjr_params{i} = gjr_p;
+        [gjr_p,gjr_h] = gjrgarch(data_i,arch_q(i),garch_p(i),options);
+        gjr_params{i} = gjr_p;
 
-            h(:,i) = gjr_h;
-            e(:,i) = data_i ./ sqrt(gjr_h);
-        end
-    else
-        for i = 1:n
-            data_i = data(:,i);
-
-            [gjr_p,gjr_h] = gjrgarch(data_i,arch_q(i),garch_p(i),options);
-            gjr_params{i} = gjr_p;
-
-            h(:,i) = gjr_h;
-            e(:,i) = data_i ./ sqrt(gjr_h);
-        end
+        h(:,i) = gjr_h;
+        e(:,i) = data_i ./ sqrt(gjr_h);
     end
 
     dcc_params = dcc(e,dcc_q,dcc_p,dcc_options);
 
-    p = dcc_gjrgarch_core(data,dcc_q,dcc_p,arch_q,garch_p,gjr_params,dcc_params,up);
+    p = dcc_gjrgarch_core(data,dcc_q,dcc_p,arch_q,garch_p,gjr_params,dcc_params);
 
 end
 
-function p = dcc_gjrgarch_core(data,dcc_q,dcc_p,arch_q,garch_p,gjr_params,dcc_params,up)
+function p = dcc_gjrgarch_core(data,dcc_q,dcc_p,arch_q,garch_p,gjr_params,dcc_params)
 
     [t,k] = size(data);
     data_s2 = var(data(:,1));
 
     s = zeros(t,k);
 
-    if (up)
-        parfor i = 1:k
-            p_i = garch_p(i);
-            q_i = arch_q(i);
+    for i = 1:k
+        p_i = garch_p(i);
+        q_i = arch_q(i);
 
-            q2_i = q_i * 2;
+        q2_i = q_i * 2;
 
-            m_i = max(q_i,p_i);
+        m_i = max(q_i,p_i);
 
-            gjr_p = gjr_params{i};
-            a_i = gjr_p(1:q_i);
-            g_i = gjr_p(q_i+1:q2_i);
-            b_i = gjr_p(q2_i+1:end);
+        gjr_p = gjr_params{i};
+        a_i = gjr_p(1:q_i);
+        g_i = gjr_p(q_i+1:q2_i);
+        b_i = gjr_p(q2_i+1:end);
 
-            s_i = zeros(size(data,1),1);
-            s_i(1:m_i,1) = std(data(:,i)) ^ 2;
+        s_i = zeros(size(data,1),1);
+        s_i(1:m_i,1) = std(data(:,i)) ^ 2;
 
-            for j = m_i+1:t
-                data_l = data(j-q_i:j-1,i);
-                data_l2 = data_l.^2;
+        for j = m_i+1:t
+            data_l = data(j-q_i:j-1,i);
+            data_l2 = data_l.^2;
 
-                s1 = (1 - (sum(a_i) + (0.5 * sum(g_i)) + sum(b_i))) * data_s2;
-                s2 = data_l2.' * a_i;
-                s3 = (data_l2 .* (data_l < 0)).' * g_i;
-                s4 = s_i(j-p_i:j-1,1).' * b_i;
-                s_i(j,1) = s1 + s2 + s3 + s4;
-            end
-
-            s(:,i) = s_i;
+            s1 = (1 - (sum(a_i) + (0.5 * sum(g_i)) + sum(b_i))) * data_s2;
+            s2 = data_l2.' * a_i;
+            s3 = (data_l2 .* (data_l < 0)).' * g_i;
+            s4 = s_i(j-p_i:j-1,1).' * b_i;
+            s_i(j,1) = s1 + s2 + s3 + s4;
         end
-    else
-        for i = 1:k
-            p_i = garch_p(i);
-            q_i = arch_q(i);
 
-            q2_i = q_i * 2;
-
-            m_i = max(q_i,p_i);
-
-            gjr_p = gjr_params{i};
-            a_i = gjr_p(1:q_i);
-            g_i = gjr_p(q_i+1:q2_i);
-            b_i = gjr_p(q2_i+1:end);
-
-            s_i = zeros(size(data,1),1);
-            s_i(1:m_i,1) = std(data(:,i)) ^ 2;
-
-            for j = m_i+1:t
-                data_l = data(j-q_i:j-1,i);
-                data_l2 = data_l.^2;
-
-                s1 = (1 - (sum(a_i) + (0.5 * sum(g_i)) + sum(b_i))) * data_s2;
-                s2 = data_l2.' * a_i;
-                s3 = (data_l2 .* (data_l < 0)).' * g_i;
-                s4 = s_i(j-p_i:j-1,1).' * b_i;
-                s_i(j,1) = s1 + s2 + s3 + s4;
-            end
-
-            s(:,i) = s_i;
-        end
+        s(:,i) = s_i;
     end
 
     e = data ./ sqrt(s);

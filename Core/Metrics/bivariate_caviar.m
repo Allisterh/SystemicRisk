@@ -66,57 +66,31 @@ function [caviar,beta,ir_fm,ir_mf,se,stats] = bivariate_caviar_internal(r,a,cir,
         options = optimset(optimset(@fminsearch),'Display','none','MaxFunEvals',1000,'MaxIter',1000,'TolFun',1e-8,'TolX',1e-8);
     end
 
-    up = isempty(getCurrentTask());
-
-    rng_current = rng();
-    rng(double(bitxor(bitxor(uint16('T'),uint16('B')),bitxor(uint16('B'),uint16('C')))));
-    um_beta0 = unifrnd(0,1,[10000 3]);
-    rng(rng_current);
+    seed = double(bitxor(bitxor(uint16('T'),uint16('B')),bitxor(uint16('B'),uint16('C'))));
+    stream = RandStream('mt19937ar','Seed',seed);
+    um_beta0 = rand(stream,10000,3);
 
     c = zeros(3,2);
     q = zeros(1,2);
 
-    if (up)
-        if (size(r,1) >= 200)
-            qo = round(100 * a,0);
+    if (size(r,1) >= 200)
+        qo = round(100 * a,0);
 
-            parfor i = 1:2
-                r_i = r(:,i);
-                rhs_i = sort(r_i(1:100));
-                q_i = rhs_i(qo);
+        for i = 1:2
+            r_i = r(:,i);
+            rhs_i = sort(r_i(1:100));
+            q_i = rhs_i(qo);
 
-                c(:,i) = univariate_model(r_i,q_i,a,um_beta0,options);
-                q(i) = q_i;
-            end
-        else
-            parfor i = 1:2
-                r_i = r(:,i);
-                q_i = quantile(r_i,a);
-
-                c(:,i) = univariate_model(r_i,q_i,a,um_beta0,options);
-                q(i) = q_i;
-            end
+            c(:,i) = univariate_model(r_i,q_i,a,um_beta0,options);
+            q(i) = q_i;
         end
     else
-        if (size(r,1) >= 200)
-            qo = round(100 * a,0);
+        for i = 1:2
+            r_i = r(:,i);
+            q_i = quantile(r_i,a);
 
-            for i = 1:2
-                r_i = r(:,i);
-                rhs_i = sort(r_i(1:100));
-                q_i = rhs_i(qo);
-
-                c(:,i) = univariate_model(r_i,q_i,a,um_beta0);
-                q(i) = q_i;
-            end
-        else
-            for i = 1:2
-                r_i = r(:,i);
-                q_i = quantile(r_i,a);
-
-                c(:,i) = univariate_model(r_i,q_i,a,um_beta0);
-                q(i) = q_i;
-            end
+            c(:,i) = univariate_model(r_i,q_i,a,um_beta0,options);
+            q(i) = q_i;
         end
     end
 
