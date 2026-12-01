@@ -89,7 +89,7 @@ function [result,stopped] = run_component(dataset,configuration,pool)
                     return;
                 end
 
-                futures(i) = parfeval(pool,@main_loop,1,windows_rf{i},windows_rp{i},ds.A,ds.G,ds.U,ds.F,execution.RandomSeed,i); %#ok<AGROW>
+                futures(i) = parfeval(pool,@main_loop,1,windows_rf{i},windows_rp{i},ds.A,ds.G,ds.U,ds.F,execution.RandomSeed,i);
             end
 
             completed = 0;

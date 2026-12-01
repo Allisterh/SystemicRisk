@@ -45,13 +45,13 @@ The `dataset` field must identify an existing MAT file complying with [Dataset.m
 
 ## 3. Execution
 
-| Name               | Type                  | Domain                                  | Description                                                       |
-| ------------------ | --------------------- | --------------------------------------- | ----------------------------------------------------------------- |
-| `mode`             | `string`              | Either `parallel` or `serial`.          | The execution mode.                                               |
-| `parallel_profile` | `string`              | MATLAB parallel profile name or `auto`. | The parallel profile; `auto` corresponds to the MATLAB default.   |
-| `workers`          | `integer` or `string` | Positive integer or `auto`.             | The number of workers; `auto` corresponds to the profile setting. |
-| `random_seed`      | `integer`             | Value in range `[0, 4294967295]`.       | The random seed used for reproducibility.                         |
-| `show_progress`    | `boolean`             | Either `true` or `false`.               | A flag indicating whether execution progress is displayed.        |
+| Name               | Type                  | Domain                                  | Description                                                                |
+| ------------------ | --------------------- | --------------------------------------- | -------------------------------------------------------------------------- |
+| `mode`             | `string`              | Either `parallel` or `serial`.          | The execution mode.                                                        |
+| `parallel_profile` | `string`              | MATLAB parallel profile name or `auto`. | The parallel profile; `auto` corresponds to the MATLAB default.            |
+| `workers`          | `integer` or `string` | Positive integer or `auto`.             | The number of workers; `auto` uses the compatible pool or profile default. |
+| `random_seed`      | `integer`             | Value in range `[0, 4294967295]`.       | The random seed used for reproducibility.                                  |
+| `show_progress`    | `boolean`             | Either `true` or `false`.               | A flag indicating whether execution progress is displayed.                 |
 
 The fields `parallel_profile` and `workers` apply only in parallel mode.
 

@@ -5,7 +5,7 @@ function pool = prepare_parallel_pool(parallel_profile,workers)
     end
 
     if (parallel_profile == "auto")
-        parallel_profile = string(parallel.defaultClusterProfile());
+        parallel_profile = string(parallel.defaultProfile());
     end
 
     if (strcmpi(parallel_profile,"Threads"))
