@@ -67,17 +67,17 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_wind
     end
 
     dates = datenum(dataset.Dates); %#ok<DATNM>
-    lb = dataset.Liabilities;
+    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
+    lb = distress_data(dataset.Liabilities,offsets);
     lbr = forward_roll_data(lb,dates,settings.LiabilityRollMonths);
 
     if (isfield(dataset,'SeparateAccounts'))
-        sa = dataset.SeparateAccounts;
+        sa = distress_data(dataset.SeparateAccounts,offsets);
         lb = lb - ((1 - settings.SeparateAccountsFraction) .* sa);
         sar = forward_roll_data(sa,dates,settings.LiabilityRollMonths);
         lbr = lbr - ((1 - settings.SeparateAccountsFraction) .* sar);
     end
 
-    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
     sample_lengths = repmat(t,1,n);
     present = ~isnan(offsets);
     sample_lengths(present) = offsets(present) - 1;

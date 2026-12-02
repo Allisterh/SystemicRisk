@@ -89,8 +89,8 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
     sample_lengths(present) = offsets(present) - 1;
 
     p = dataset.Prices;
-    r = dataset.Returns;
-    v = dataset.Volumes;
+    r = distress_data(dataset.Returns,offsets);
+    v = distress_data(dataset.Volumes,offsets);
     cp = dataset.Capitalizations;
     sv = [];
 

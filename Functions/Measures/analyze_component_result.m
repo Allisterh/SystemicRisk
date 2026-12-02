@@ -68,7 +68,7 @@ function plot_catfin(ds,id,smoothing_window)
         sub = subplot(2,4,i + 4);
         plot(sub,ds.DatesNum,r,'Color',[0.000 0.447 0.741]);
         hold on;
-            plot(sub,ds.DatesNum,smooth_data(ds.CATFINVaRs(:,i),smoothing_window),'Color',[1.000 0.400 0.400],'LineWidth',1.5);
+            plot(sub,ds.DatesNum,smooth_data(ds.CATFINVaRs(:,i),5),'Color',[1.000 0.400 0.400],'LineWidth',1.5);
         hold off;
         set(sub,'YLim',y_limits);
 

@@ -226,8 +226,8 @@ function result = finalize_firms(ds,results)
     result.AverageD2C(total == 0) = NaN;
 
     % Preserve the legacy aggregate balance sheet for portfolio KMV.
-    cp = max(1e-6,sum(ds.Capitalizations,2,'omitnan'));
-    lb = ds.Liabilities;
+    cp = max(1e-6,sum(cp,2,'omitnan'));
+    lb = distress_data(ds.Liabilities,ds.Defaults);
     lbs = lb .* ds.ST;
     lbl = ds.DT .* (lb .* (1 - ds.ST));
     db = max(1e-6,sum(lbs + lbl,2,'omitnan'));
@@ -240,9 +240,9 @@ end
 
 function task_arguments = prepare_systemic_tasks(ds,result,settings,seed)
 
-    r = distress_data(ds.Returns,ds.Insolvencies);
-    cds = distress_data(ds.CDS,ds.Insolvencies);
-    lb = distress_data(ds.Liabilities,ds.Insolvencies);
+    r = distress_data(distress_data(ds.Returns,ds.Defaults),ds.Insolvencies);
+    cds = distress_data(distress_data(ds.CDS,ds.Defaults),ds.Insolvencies);
+    lb = distress_data(distress_data(ds.Liabilities,ds.Defaults),ds.Insolvencies);
     cl = result.SCCACL;
     cl(isnan(cl)) = 0;
     task_arguments = cell(ds.T,1);
