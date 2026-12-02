@@ -13,9 +13,11 @@
 % stopped = Whether execution was cancelled.
 %
 % [NOTES]
-% This function does not create, terminate or reconfigure a parallel pool.
+% This function does not create or reconfigure a parallel pool.
+% An exclusively used pool may be terminated if cancellation cannot make it idle.
 % Task functions own their calculation and any task-local random stream.
-% On cancellation, unfinished tasks are cancelled and partial outputs are discarded.
+% On cancellation or failure, owned tasks are cancelled and the pool is checked.
+% On cancellation, partial outputs are discarded.
 
 function [results,stopped] = execute_family_tasks(task_function,task_arguments,mode,pool,bar,progress_range)
 
@@ -59,11 +61,12 @@ function [results,stopped] = execute_family_tasks(task_function,task_arguments,m
         end
     else
         futures = parallel.FevalFuture.empty(1,0);
+        exclusive_pool = ~pool.Busy;
 
         try
             for i = 1:count
                 if (update_family_progress(bar))
-                    cancel_tasks(futures);
+                    cancel_tasks(pool,futures,exclusive_pool);
                     results = [];
                     stopped = true;
                     return;
@@ -77,7 +80,7 @@ function [results,stopped] = execute_family_tasks(task_function,task_arguments,m
 
             while (completed < count)
                 if (update_family_progress(bar))
-                    cancel_tasks(futures);
+                    cancel_tasks(pool,futures,exclusive_pool);
                     results = [];
                     stopped = true;
                     return;
@@ -91,14 +94,14 @@ function [results,stopped] = execute_family_tasks(task_function,task_arguments,m
                 end
 
                 if (update_family_progress(bar,progress_fraction(progress_range,completed,count)))
-                    cancel_tasks(futures);
+                    cancel_tasks(pool,futures,exclusive_pool);
                     results = [];
                     stopped = true;
                     return;
                 end
             end
         catch exception
-            cancel_tasks(futures);
+            cancel_tasks(pool,futures,exclusive_pool);
             rethrow(exception);
         end
     end
@@ -111,14 +114,48 @@ function fraction = progress_fraction(progress_range,completed,count)
 
 end
 
-function cancel_tasks(futures)
+function cancel_tasks(pool,futures,exclusive_pool)
 
-    if (~isempty(futures))
-        try
-            cancel(futures);
-        catch exception
-            warning('SystemicRisk:TaskCancellationFailed','Cannot cancel outstanding family tasks: %s',exception.message);
+    if (isempty(futures))
+        return;
+    end
+
+    try
+        cancel(futures);
+    catch exception
+        warning('SystemicRisk:TaskCancellationFailed','Cannot cancel outstanding family tasks: %s',exception.message);
+    end
+
+    try
+        % Cancellation may not interrupt some worker operations immediately.
+        cleanup_timeout = 5;
+        cleanup_start = tic();
+
+        while (isvalid(pool) && pool.Busy && toc(cleanup_start) < cleanup_timeout)
+            pause(0.1);
         end
+
+        if (~isvalid(pool) || ~pool.Busy)
+            return;
+        end
+
+        % Never terminate a pool that is known to contain unrelated work.
+        queue = pool.FevalQueue;
+        queued = queue.QueuedFutures;
+        running = queue.RunningFutures;
+        owned_ids = [futures.ID];
+
+        if (~exclusive_pool || any(~ismember([queued.ID],owned_ids)) || any(~ismember([running.ID],owned_ids)))
+            warning('SystemicRisk:ParallelPoolBusy','The parallel pool remains busy and may contain unrelated work. It has been retained.');
+            return;
+        end
+
+        if (pool.Busy)
+            delete(pool);
+            warning('SystemicRisk:ParallelPoolTerminated','The parallel pool was terminated because outstanding work could not be stopped. The next parallel execution will create a new pool.');
+        end
+    catch exception
+        warning('SystemicRisk:ParallelPoolCleanupFailed','Cannot recover the parallel pool: %s',exception.message);
     end
 
 end

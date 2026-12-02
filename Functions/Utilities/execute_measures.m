@@ -61,6 +61,11 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
     execution.ExpectedFamilies = [families.Identifier];
     execution.CompletedFamilies = strings(1,0);
     execution.MATLABRelease = string(version('-release'));
+    execution.LibraryVersion = string(strtrim(read_utf8_file(fullfile(project_root,'VERSION'))));
+
+    if (strlength(execution.LibraryVersion) == 0 || ~isempty(regexp(char(execution.LibraryVersion),'[\s\x00-\x1F\x7F]','once')))
+        error('SystemicRisk:InvalidLibraryVersion','VERSION must contain one non-empty version identifier without whitespace.');
+    end
 
     if (output.Save)
         configuration_path = resolve_path(configuration_path,project_root);

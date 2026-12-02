@@ -22,6 +22,7 @@ function setupOnce(test_case)
     end
 
     test_case.TestData.Source = fileread(fullfile(root,'Tests','Integration','Fixtures','configuration.json'));
+    test_case.TestData.VersionPath = fullfile(root,'VERSION');
 
 end
 
@@ -29,6 +30,7 @@ function setup(test_case)
 
     fixture = test_case.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture());
     root = string(fixture.Folder);
+    copyfile(test_case.TestData.VersionPath,fullfile(root,'VERSION'));
     dataset = struct();
     dataset.SchemaVersion = 1;
     dataset.Dates = datetime(2020,1,(1:5).');
@@ -85,6 +87,7 @@ function test_insufficient_component_sample(test_case)
     directory = string(entries(1).folder);
     contents = load(fullfile(directory,'execution.mat'),'execution');
     verifyEqual(test_case,contents.execution.Status,"failed");
+    verifyEqual(test_case,contents.execution.LibraryVersion,string(strtrim(fileread(test_case.TestData.VersionPath))));
     verifyEqual(test_case,contents.execution.ErrorIdentifier,"SystemicRisk:InvalidComponentDataset");
     verifyEqual(test_case,read_bytes(fullfile(directory,'dataset.mat')),read_bytes(configuration.Dataset));
     verifyEqual(test_case,read_bytes(fullfile(directory,'configuration.json')),read_bytes(test_case.TestData.Path));
@@ -165,6 +168,7 @@ function test_completed_execution_round_trip(test_case)
     [manifest,dataset,archived,loaded,selected] = load_execution(test_case.TestData.Root,"latest",configuration.Output.OutputDirectory);
     verifyEqual(test_case,selected,directory);
     verifyEqual(test_case,manifest.Status,"completed");
+    verifyEqual(test_case,manifest.LibraryVersion,string(strtrim(fileread(test_case.TestData.VersionPath))));
     local_date = datetime('now','TimeZone','local');
     verifyEqual(test_case,manifest.ExecutionDate.TimeZone,local_date.TimeZone);
     verifyEqual(test_case,manifest.ExecutionEndDate.TimeZone,local_date.TimeZone);
@@ -184,6 +188,20 @@ function test_completed_execution_round_trip(test_case)
     verifyEqual(test_case,loaded.Component.ExecutionSerial,manifest.ExecutionSerial);
     verifyEqual(test_case,loaded.Component.ExecutionDate,manifest.ExecutionDate);
     verifyTrue(test_case,loaded.Component.ResultDate <= manifest.ExecutionEndDate);
+
+    % Older archives remain readable without assigning current provenance.
+    execution = rmfield(manifest,'LibraryVersion');
+    save(fullfile(directory,'execution.mat'),'execution');
+    [legacy_manifest,~,~,legacy_results] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyTrue(test_case,ismissing(legacy_manifest.LibraryVersion));
+    verifyEqual(test_case,legacy_results,results);
+
+    execution = manifest;
+    execution.LibraryVersion = "invalid version";
+    save(fullfile(directory,'execution.mat'),'execution');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidExecution');
+    execution = manifest;
+    save(fullfile(directory,'execution.mat'),'execution');
 
     % A newer interrupted execution must not replace the latest completed one.
     execution = manifest;

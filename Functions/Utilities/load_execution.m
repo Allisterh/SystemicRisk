@@ -145,7 +145,7 @@ function execution = read_manifest(directory)
     execution = read_container(fullfile(directory,'execution.mat'),'execution');
     required = {'SchemaVersion','ExecutionSerial','ExecutionDate','ExecutionEndDate','Status', ...
         'ExpectedFamilies','CompletedFamilies','MATLABRelease'};
-    optional = {'Workers','ParallelProfile','ErrorIdentifier','ErrorMessage'};
+    optional = {'Workers','ParallelProfile','ErrorIdentifier','ErrorMessage','LibraryVersion'};
 
     if (~all(isfield(execution,required)) || ~all(ismember(fieldnames(execution),[required optional])) || ...
         ~isequal(execution.SchemaVersion,1) || ~is_string_scalar(execution.ExecutionSerial) || ...
@@ -156,6 +156,14 @@ function execution = read_manifest(directory)
         ~is_string_scalar(execution.MATLABRelease) || ~is_family_list(execution.ExpectedFamilies,false) || ...
         ~is_family_list(execution.CompletedFamilies,true) || ~all(ismember(execution.CompletedFamilies,execution.ExpectedFamilies)))
         error('SystemicRisk:InvalidExecution','The execution manifest is invalid.');
+    end
+
+    if (isfield(execution,'LibraryVersion'))
+        if (~is_string_scalar(execution.LibraryVersion) || ~isempty(regexp(char(execution.LibraryVersion),'[\s\x00-\x1F\x7F]','once')))
+            error('SystemicRisk:InvalidExecution','The execution library version is invalid.');
+        end
+    else
+        execution.LibraryVersion = string(missing);
     end
 
     if (execution.Status == "running")

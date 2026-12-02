@@ -1,8 +1,6 @@
 % [INPUT]
 % ds = A structure representing the dataset.
 % sn = A string representing the serial number of the result file.
-% temp = A string representing the full path to the Excel spreadsheet used as template for the result file.
-% out = A string representing the full path to the Excel spreadsheet to which the results are written, eventually replacing the previous ones.
 % ml = A cell array of strings representing the measures labels.
 % md = A float t-by-n matrix containing the measures time series.
 % co = An integer representing the comparison cut-off, a limit before which all the observations are discarded (optional, default=1).
@@ -34,8 +32,6 @@ function [result,stopped] = run_comparison(varargin)
         ip = inputParser();
         ip.addRequired('ds',@(x)validateattributes(x,{'struct'},{'nonempty'}));
         ip.addRequired('sn',@(x)validateattributes(x,{'char'},{'nonempty' 'size' [1 NaN]}));
-        ip.addRequired('temp',@(x)validateattributes(x,{'char'},{'nonempty' 'size' [1 NaN]}));
-        ip.addRequired('out',@(x)validateattributes(x,{'char'},{'nonempty' 'size' [1 NaN]}));
         ip.addRequired('ml',@(x)validateattributes(x,{'cell'},{'vector' 'nonempty'}));
         ip.addRequired('md',@(x)validateattributes(x,{'double'},{'real' '2d' 'nonempty'}));
         ip.addOptional('co',1,@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 1 'scalar'}));
@@ -54,8 +50,6 @@ function [result,stopped] = run_comparison(varargin)
     ipr = ip.Results;
     ds = validate_dataset(ipr.ds,'Comparison');
     sn = ipr.sn;
-    temp = validate_template(ipr.temp);
-    out = validate_output(ipr.out);
     [ml,md,co] = validate_measures(ipr.ml,ipr.md,ipr.co);
     sc = validate_sc(ipr.sc);
     lag_max = validate_lag_max(ipr.lag_max,md);
@@ -68,11 +62,11 @@ function [result,stopped] = run_comparison(varargin)
 
     nargoutchk(1,2);
 
-    [result,stopped] = run_comparison_internal(ds,sn,temp,out,ml,md,co,sc,lag_max,lag_sel,gca,lma,ppsk,pdt,analyze);
+    [result,stopped] = run_comparison_internal(ds,sn,ml,md,co,sc,lag_max,lag_sel,gca,lma,ppsk,pdt,analyze);
 
 end
 
-function [result,stopped] = run_comparison_internal(ds,sn,temp,out,ml,md,co,sc,lag_max,lag_sel,gca,lma,ppsk,pdt,analyze)
+function [result,stopped] = run_comparison_internal(ds,sn,ml,md,co,sc,lag_max,lag_sel,gca,lma,ppsk,pdt,analyze)
 
     result = [];
     stopped = false;
@@ -137,17 +131,7 @@ function [result,stopped] = run_comparison_internal(ds,sn,temp,out,ml,md,co,sc,l
         rethrow(e);
     end
 
-    pause(1);
-    waitbar(1,bar,'Writing measures comparison result...');
-    pause(1);
-
-    try
-        write_results(ds,temp,out);
-        delete(bar);
-    catch e
-        delete(bar);
-        rethrow(e);
-    end
+    delete(bar);
 
     if (analyze)
         analyze_result(ds);
@@ -204,9 +188,6 @@ function ds = initialize(ds,sn,ml,md,co,sc,lag_max,lag_sel,gca,lma,ppsk,pdt)
     ds.CO = co;
     ds.LagMax = lag_max;
     ds.LagSel = lag_sel;
-
-    ds.LabelsSheetsSimple = {'Distance Correlation' 'RMS Similarity' 'Scores'};
-    ds.LabelsSheets = {'Distance Correlation' 'RMS Similarity' 'Scores'};
 
     ds.DistanceCorrelation = NaN(mn);
     ds.RMSSimilarity = NaN(mn);
@@ -275,68 +256,6 @@ function ds = finalize(ds)
 
         ds.OverallScores = round(overall_scores ./ sum(ds.SC),2);
     end
-
-end
-
-function write_results(ds,temp,out)
-
-    [out_path,~,~] = fileparts(out);
-
-    try
-        if (exist(out_path,'dir') ~= 7)
-            mkdir(out_path);
-        end
-
-        if (exist(out,'file') == 2)
-            delete(out);
-        end
-    catch
-        error('A system I/O error occurred while writing the results.');
-    end
-
-    copy_result = copyfile(temp,out,'f');
-
-    if (copy_result == 0)
-        error('The output file could not be created from the template file.');
-    end
-
-    mn = ds.MN;
-
-    labels = [{'Firms'} ds.MLabels.'];
-
-    if (ispc())
-        xlswrite(out,[labels; ds.MLabels num2cell(ds.DistanceCorrelation)],1); %#ok<XLSWT> 
-        xlswrite(out,[labels; ds.MLabels num2cell(ds.RMSSimilarity)],2); %#ok<XLSWT> 
-    else
-        xlswrite(out,[labels; ds.MLabels num2cell(ds.DistanceCorrelation)],ds.LabelsSheetsSimple{1}); %#ok<XLSWT> 
-        xlswrite(out,[labels; ds.MLabels num2cell(ds.RMSSimilarity)],ds.LabelsSheetsSimple{2}); %#ok<XLSWT> 
-    end
-
-    sm = ds.SM;
-    sm_len = numel(sm);
-
-    labels = [{'Measure'} sm];
-
-    if (sm_len == 1)
-        scores = ds.([sm{1} 'Scores']).';
-    else
-        labels = [labels {'Overall'}];
-
-        scores = zeros(mn,sm_len + 1);
-
-        for i = 1:sm_len
-            scores(:,i) = ds.([sm{i} 'Scores']).';
-        end
-
-        scores(:,end) = ds.OverallScores.';
-    end
-
-    scores = mat2cell(scores,ds.MN,ones(1,size(scores,2)));
-
-    tab = table(ds.MLabels,scores{:},'VariableNames',labels);
-    writetable(tab,out,'FileType','spreadsheet','Sheet',ds.LabelsSheetsSimple{3},'WriteRowNames',true);
-
-    worksheets_batch(out,ds.LabelsSheetsSimple,ds.LabelsSheets);
 
 end
 
@@ -1082,16 +1001,6 @@ function [ml,md,co] = validate_measures(ml,md,co)
 
 end
 
-function out = validate_output(out)
-
-    [path,name,extension] = fileparts(out);
-
-    if (~strcmpi(extension,'.xlsx'))
-        out = fullfile(path,[name extension '.xlsx']);
-    end
-
-end
-
 function sc = validate_sc(sc)
 
     if (isempty(sc))
@@ -1107,18 +1016,5 @@ function sc = validate_sc(sc)
             error('The ''sc'' parameter, when specified as a vector of floats, must contain at least one positive element.');
         end
     end
-
-end
-
-function temp = validate_template(temp)
-
-    sheets = {'Distance Correlation' 'RMS Similarity' 'Scores'};
-    file_sheets = validate_xls(temp,'T');
-
-    if (~all(ismember(sheets,file_sheets)))
-        error(['The template must contain the following sheets: ' sheets{1} sprintf(', %s',sheets{2:end}) '.']);
-    end
-
-    worksheets_batch(temp,sheets);
 
 end
