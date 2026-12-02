@@ -26,7 +26,6 @@ jobs:
       - name: Repository Checkout
         uses: actions/checkout@v7
       - name: MATLAB Setup
-        id: matlab_setup
         uses: matlab-actions/setup-matlab@v3
         with:
           release: ${{ matrix.release }}
@@ -36,23 +35,34 @@ jobs:
         with:
           tasks: check
       - name: Tests & Coverage
-        if: ${{ !cancelled() && steps.matlab_setup.outcome == 'success' }}
         uses: matlab-actions/run-build@v3
         with:
           tasks: coverage
       - name: Coverage Artifact Upload
-        if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: matlab-${{ matrix.release }}
           path: |
             build/test-results.xml
             build/coverage.xml
-          if-no-files-found: warn
+          if-no-files-found: error
+          overwrite: true
+  coverage:
+    name: Coverage
+    needs: continuous_integration
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Repository Checkout
+        uses: actions/checkout@v7
+      - name: Coverage Artifact Download
+        uses: actions/download-artifact@v8
+        with:
+          pattern: matlab-*
+          path: coverage/
+          merge-multiple: false
       - name: Coverage Submission
-        if: matrix.release == 'R2023b'
         uses: coverallsapp/github-action@v2
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/coverage.xml
           format: cobertura
+          files: coverage/matlab-*/coverage.xml
+          base-path: Core
