@@ -44,52 +44,30 @@ end
 
 function dip = distress_insurance_premium_internal(n,indices,r,cds,lb,f,lgd,l,c,it)
 
-    up = isempty(getCurrentTask());
-
     b = estimate_factor_loadings(r(:,indices),f);
     [dt,dw,ead,ead_volume,lgd] = estimate_default_parameters(cds(indices),lb(indices),n,lgd);
 
     bi = floor(c * 0.2);
     c2 = c^2;
 
-    a = zeros(5,1);
+    a = zeros(it,1);
 
-    if (up)
-        parfor i = 1:it 
-            mcmc_p = slicesample(rand(1,f),c,'PDF',@(x)zpdf(x,dt,ead,lgd,b,l),'Thin',3,'BurnIn',bi);
-            [mu,sigma,weights] = gmm_fit(mcmc_p,2);  
-            [z,g] = gmm_evaluate(mu,sigma,weights,c);
+    for i = 1:it
+        mcmc_p = slicesample(rand(1,f),c,'PDF',@(x)zpdf(x,dt,ead,lgd,b,l),'Thin',3,'BurnIn',bi);
+        [mu,sigma,weights] = gmm_fit(mcmc_p,2);  
+        [z,g] = gmm_evaluate(mu,sigma,weights,c);
 
-            phi = normcdf((repmat(dt.',c,1) - (z * b.')) ./ (1 - repmat(sum(b.^2,2).',c,1)).^0.5);
-            [theta,theta_p] = exponential_twist(phi,dw,l);
+        phi = normcdf((repmat(dt.',c,1) - (z * b.')) ./ (1 - repmat(sum(b.^2,2).',c,1)).^0.5);
+        [theta,theta_p] = exponential_twist(phi,dw,l);
 
-            losses = sum(repelem(dw.',c2,1) .* ((repelem(theta_p,c,1) >= rand(c2,n)) == 1),2);
-            psi = sum(log((phi .* exp(repmat(theta,1,n) .* repmat(dw.',c,1))) + (1 - phi)),2);
+        losses = sum(repelem(dw.',c2,1) .* ((repelem(theta_p,c,1) >= rand(c2,n)) == 1),2);
+        psi = sum(log((phi .* exp(repmat(theta,1,n) .* repmat(dw.',c,1))) + (1 - phi)),2);
 
-            lr_z = repelem(mvnpdf(z) ./ g,c,1);
-            lr_e = exp(-(repelem(theta,c,1) .* losses) + repelem(psi,c,1));
-            lr = lr_z .* lr_e;
+        lr_z = repelem(mvnpdf(z) ./ g,c,1);
+        lr_e = exp(-(repelem(theta,c,1) .* losses) + repelem(psi,c,1));
+        lr = lr_z .* lr_e;
 
-            a(i) = mean((losses > l) .* lr);
-        end
-    else
-        for i = 1:it
-            mcmc_p = slicesample(rand(1,f),c,'PDF',@(x)zpdf(x,dt,ead,lgd,b,l),'Thin',3,'BurnIn',bi);
-            [mu,sigma,weights] = gmm_fit(mcmc_p,2);  
-            [z,g] = gmm_evaluate(mu,sigma,weights,c);
-
-            phi = normcdf((repmat(dt.',c,1) - (z * b.')) ./ (1 - repmat(sum(b.^2,2).',c,1)).^0.5);
-            [theta,theta_p] = exponential_twist(phi,dw,l);
-
-            losses = sum(repelem(dw.',c2,1) .* ((repelem(theta_p,c,1) >= rand(c2,n)) == 1),2);
-            psi = sum(log((phi .* exp(repmat(theta,1,n) .* repmat(dw.',c,1))) + (1 - phi)),2);
-
-            lr_z = repelem(mvnpdf(z) ./ g,c,1);
-            lr_e = exp(-(repelem(theta,c,1) .* losses) + repelem(psi,c,1));
-            lr = lr_z .* lr_e;
-
-            a(i) = mean((losses > l) .* lr);
-        end
+        a(i) = mean((losses > l) .* lr);
     end
 
     dip = max(mean(a) * ead_volume,0);

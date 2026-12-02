@@ -53,10 +53,10 @@ function setup(test_case)
 
 end
 
-function test_unmigrated_family(test_case)
+function test_no_enabled_families(test_case)
 
     configuration = test_case.TestData.Configuration;
-    configuration.Measures.CrossEntropy.Enabled = true;
+    configuration.Measures.Component.Enabled = false;
     verifyError(test_case,@()execute(test_case,configuration),'SystemicRisk:UnsupportedExecution');
     verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
 
@@ -1270,6 +1270,215 @@ function test_cross_sectional_multi_family_execution(test_case)
 
 end
 
+function test_cross_entropy_orthant_dimensions(test_case)
+
+    pods = [0.07; 0.12; 0.20];
+    g = dec2bin(0:7,3) - '0';
+    p = prod(g .* pods.' + (1 - g) .* (1 - pods.'),2);
+    [jpod,fsi,pce,dide,si,sv,cojpods] = cross_entropy_metrics(pods,g,p);
+    verifyEqual(test_case,jpod,prod(pods),'AbsTol',1e-12);
+    verifyEqual(test_case,fsi,sum(pods) / (1 - p(1)),'AbsTol',1e-12);
+    verifyEqual(test_case,pce,sum(p(sum(g,2) >= 2)) / (1 - p(1)),'AbsTol',1e-12);
+    verifyEqual(test_case,diag(dide),ones(3,1));
+    verifySize(test_case,dide,[3 3]);
+    verifyEqual(test_case,numel(si),3);
+    verifyEqual(test_case,numel(sv),3);
+    verifyEqual(test_case,cojpods,(jpod ./ pods).','AbsTol',1e-12);
+
+end
+
+function test_cross_entropy_execution_round_trip(test_case)
+
+    configuration = install_cross_entropy_dataset(test_case,'firms','exponential','normal');
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    assertEqual(test_case,fieldnames(results),{'CrossEntropy'});
+    result = results.CrossEntropy;
+    verifyEqual(test_case,result.PortfolioMembership,{repmat(1:3,24,1)});
+    verifyEqual(test_case,result.ObservationIndices,extract_rolling_windows((1:24).',21));
+    verifySize(test_case,result.JPoD,[24 1]);
+    verifySize(test_case,result.DiDe,[24 1]);
+    verifySize(test_case,result.SI,[24 3]);
+    verifySize(test_case,result.SV,[24 3]);
+    verifyTrue(test_case,any(isfinite(result.JPoD)));
+    verifyTrue(test_case,all(isnan(result.CoJPoDs(19:end,3))));
+
+    for i = 19:24
+        verifyTrue(test_case,all(isnan(result.DiDe{i}(3,:))));
+        verifyTrue(test_case,all(isnan(result.DiDe{i}(:,3))));
+    end
+
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,"cross_entropy");
+    verifyTrue(test_case,isequaln(loaded,results));
+    verifyTrue(test_case,isfile(fullfile(directory,'cross_entropy.mat')));
+    result.PortfolioMembership{1}(1,1) = 2;
+    save(fullfile(directory,'cross_entropy.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidCrossEntropyResult');
+
+end
+
+function test_cross_entropy_grouped_execution(test_case)
+
+    configuration = install_cross_entropy_dataset(test_case,'groups','equal','normal');
+    dataset = test_case.TestData.Dataset;
+    [result,stopped] = run_cross_entropy(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifySize(test_case,result.SI,[24 2]);
+    verifyEqual(test_case,result.PortfolioMembership,{repmat(1:2,24,1)});
+    verifyTrue(test_case,any(isfinite(result.JPoD)));
+
+    % Independently construct the same two groups in canonical membership order.
+    grouped = dataset;
+    grouped.FirmNames = ["GA","GB"];
+    grouped.Returns = [mean(distress_data(dataset.Returns(:,[1 3]),[NaN 19]),2,'omitnan') dataset.Returns(:,2)];
+    grouped.CDS = [mean(distress_data(dataset.CDS(:,[1 3]),[NaN 19]),2,'omitnan') dataset.CDS(:,2)];
+    grouped.DefaultDates = NaT(1,2);
+    grouped = rmfield(grouped,'Groups');
+    configuration.Measures.CrossEntropy.EntityType = "firms";
+    [expected,stopped] = run_cross_entropy(grouped,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifyTrue(test_case,isequaln(result,expected));
+
+end
+
+function test_cross_entropy_reduced_portfolios(test_case)
+
+    configuration = install_cross_entropy_dataset(test_case,'firms','equal','normal');
+    dataset = test_case.TestData.Dataset;
+    dataset = rmfield(dataset,'Groups');
+    dataset.FirmNames = "Firm" + string(1:11);
+    dataset.Returns = zeros(24,11);
+    dataset.CDS = repmat((1:11) .* 0.001,24,1);
+    dataset.DefaultDates = NaT(1,11);
+    dataset.Capitalizations = repmat(11:-1:1,24,1);
+    dataset.Liabilities = repmat(1:11,24,1);
+    dataset.Currency = "USD";
+    [result,stopped] = run_cross_entropy(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifySize(test_case,result.PortfolioMembership,[4 1]);
+    verifyEqual(test_case,result.PortfolioMembership{1},repmat([11 10 9 3 2 1],24,1));
+    verifyEqual(test_case,result.PortfolioMembership{3},repmat([1 2 3 9 10 11],24,1));
+    verifyEqual(test_case,result.PortfolioMembership{4},result.PortfolioMembership{1});
+    verifySize(test_case,result.SV,[24 6]);
+    verifyTrue(test_case,all(isnan(result.JPoD)));
+
+    % Six distinct eligible entities are required for every reduced portfolio.
+    dataset.CDS(:,1:6) = NaN;
+    [result,stopped] = run_cross_entropy(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifyTrue(test_case,all(isnan(result.PortfolioMembership{1}),'all'));
+    verifyTrue(test_case,all(isnan(result.JPoD)));
+
+    % No optional ranking criteria: keep the two mandatory portfolio rows.
+    dataset = rmfield(dataset,{'Capitalizations','Liabilities'});
+    [result,stopped] = run_cross_entropy(dataset,configuration,[]);
+    verifyFalse(test_case,stopped);
+    verifySize(test_case,result.PortfolioMembership,[2 1]);
+
+end
+
+function test_cross_entropy_invalid_dataset(test_case)
+
+    configuration = install_cross_entropy_dataset(test_case,'groups','equal','normal');
+    dataset = test_case.TestData.Dataset;
+    verifyError(test_case,@()run_cross_entropy(rmfield(dataset,'CDS'),configuration,[]),'SystemicRisk:InvalidCrossEntropyDataset');
+    verifyError(test_case,@()run_cross_entropy(rmfield(dataset,'Groups'),configuration,[]),'SystemicRisk:InvalidCrossEntropyDataset');
+    dataset.CDS(:,1) = 2 .* configuration.Measures.CrossEntropy.RecoveryRate;
+    verifyError(test_case,@()run_cross_entropy(dataset,configuration,[]),'SystemicRisk:InvalidCrossEntropyDataset');
+    dataset = test_case.TestData.Dataset;
+    configuration.Measures.CrossEntropy.WindowLength = size(dataset.Returns,1);
+    verifyError(test_case,@()run_cross_entropy(dataset,configuration,[]),'SystemicRisk:InvalidCrossEntropyDataset');
+
+end
+
+function test_cross_entropy_multi_family_execution(test_case)
+
+    install_cross_entropy_dataset(test_case,'firms','equal','normal');
+    raw = test_case.TestData.Raw;
+    raw.measures.connectedness.enabled = true;
+    raw.measures.connectedness.analyze = false;
+    raw.measures.connectedness.window_length = 21;
+    raw.output.save = false;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Connectedness';'CrossEntropy'});
+    verifyEqual(test_case,results.Connectedness.ExecutionSerial,results.CrossEntropy.ExecutionSerial);
+    verifyEqual(test_case,directory,"");
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+
+end
+
+function test_default_execution_round_trip(test_case)
+
+    configuration = install_default_dataset(test_case);
+    before = rng();
+    [results,directory] = execute(test_case,configuration);
+    verifyEqual(test_case,rng(),before);
+    assertEqual(test_case,fieldnames(results),{'Default'});
+    result = results.Default;
+    verifySize(test_case,result.D2D,[24 4]);
+    verifySize(test_case,result.D2C,[24 4]);
+    verifySize(test_case,result.SCCACL,[24 4]);
+    verifySize(test_case,result.DIP,[24 1]);
+    verifySize(test_case,result.RankingConcordance,[4 4]);
+    verifySize(test_case,result.RankingStability,[1 4]);
+    verifyEqual(test_case,result.FirmObservationIndices{4},(1:20).');
+    verifyEqual(test_case,result.SCCAObservationIndices{4},(1:18).');
+    verifyTrue(test_case,all(isnan(result.D2D(21:end,4))));
+    verifyTrue(test_case,all(isnan(result.SCCAEL(19:end,4))));
+    verifyTrue(test_case,all(isfinite(result.D2D(1:20,4))));
+    verifyEqual(test_case,result.SCCAQuantiles,0.99);
+    verifyEqual(test_case,result.ObservationIndices,extract_rolling_windows((1:24).',21));
+    verifyTrue(test_case,any(isfinite(result.DIP)));
+    verifyTrue(test_case,any(isfinite(result.SCCAJES)));
+
+    [manifest,~,~,loaded] = load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory);
+    verifyEqual(test_case,manifest.CompletedFamilies,"default");
+    verifyTrue(test_case,isequaln(loaded,results));
+    verifyTrue(test_case,isfile(fullfile(directory,'default.mat')));
+    result.SCCAObservationIndices{4} = (1:20).';
+    save(fullfile(directory,'default.mat'),'result');
+    verifyError(test_case,@()load_execution(test_case.TestData.Root,directory,configuration.Output.OutputDirectory),'SystemicRisk:InvalidDefaultResult');
+
+end
+
+function test_default_invalid_dataset(test_case)
+
+    configuration = install_default_dataset(test_case);
+    dataset = test_case.TestData.Dataset;
+    verifyError(test_case,@()run_default(rmfield(dataset,'RiskFreeRate'),configuration,[]),'SystemicRisk:InvalidDefaultDataset');
+    verifyError(test_case,@()run_default(rmfield(dataset,'CDS'),configuration,[]),'SystemicRisk:InvalidDefaultDataset');
+    configuration.Measures.Default.SystematicFactors = 5;
+    verifyError(test_case,@()run_default(dataset,configuration,[]),'SystemicRisk:InvalidDefaultDataset');
+    configuration.Measures.Default.SystematicFactors = 2;
+    configuration.Measures.Default.LongShortLiabilitiesRatio = {2,3};
+    verifyError(test_case,@()run_default(dataset,configuration,[]),'SystemicRisk:InvalidDefaultDataset');
+    configuration.Measures.Default.LongShortLiabilitiesRatio = 3;
+    dataset.InsolvencyDates(1) = dataset.Dates(5);
+    verifyError(test_case,@()run_default(dataset,configuration,[]),'SystemicRisk:InvalidDefaultDataset');
+
+end
+
+function test_default_workspace_only(test_case)
+
+    install_default_dataset(test_case);
+    raw = test_case.TestData.Raw;
+    raw.output.save = false;
+    raw.measures.connectedness.enabled = true;
+    raw.measures.connectedness.analyze = false;
+    raw.measures.connectedness.window_length = 21;
+    configuration = write_configuration(test_case,raw);
+    [results,directory] = execute(test_case,configuration);
+    assertEqual(test_case,fieldnames(results),{'Connectedness';'Default'});
+    verifyEqual(test_case,results.Connectedness.ExecutionSerial,results.Default.ExecutionSerial);
+    verifyEqual(test_case,results.Default.ST,repmat(0.25,1,4));
+    verifyEqual(test_case,directory,"");
+    verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+
+end
+
 function [results,directory] = execute(test_case,configuration)
 
     [results,directory] = execute_measures(configuration,test_case.TestData.Dataset,test_case.TestData.Root,test_case.TestData.Path);
@@ -1579,6 +1788,67 @@ function configuration = install_cross_sectional_dataset(test_case,state_variabl
         dataset.StateVariables = randn(stream,180,2);
     end
 
+    save(configuration.Dataset,'dataset');
+    test_case.TestData.Dataset = load_dataset(configuration.Dataset);
+
+end
+
+function configuration = install_cross_entropy_dataset(test_case,entity_type,weighting,distribution)
+
+    raw = test_case.TestData.Raw;
+    raw.measures.component.enabled = false;
+    raw.measures.component.analyze = false;
+    raw.measures.cross_entropy.enabled = true;
+    raw.measures.cross_entropy.analyze = false;
+    raw.measures.cross_entropy.window_length = 21;
+    raw.measures.cross_entropy.entity_type = entity_type;
+    raw.measures.cross_entropy.probability_weighting = weighting;
+    raw.measures.cross_entropy.distribution = distribution;
+    test_case.TestData.Raw = raw;
+    configuration = write_configuration(test_case,raw);
+
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = datetime(2020,1,1) + days((0:23).');
+    stream = RandStream('mt19937ar','Seed',57);
+    dataset.Returns = 0.01 .* randn(stream,24,3);
+    dataset.CDS = 0.01 + 0.015 .* rand(stream,24,3);
+    dataset.DefaultDates(3) = dataset.Dates(19);
+    dataset.Groups = struct('Names',["Group A";"Group B"],'ShortNames',["GA";"GB"],'Membership',[1 2 1]);
+    save(configuration.Dataset,'dataset');
+    test_case.TestData.Dataset = load_dataset(configuration.Dataset);
+
+end
+
+function configuration = install_default_dataset(test_case)
+
+    raw = test_case.TestData.Raw;
+    raw.measures.component.enabled = false;
+    raw.measures.component.analyze = false;
+    raw.measures.default.enabled = true;
+    raw.measures.default.analyze = false;
+    raw.measures.default.window_length = 21;
+    raw.measures.default.option_pricing_model = 'black_scholes_merton';
+    raw.measures.default.long_short_liabilities_ratio = 3;
+    raw.measures.default.systematic_factors = 2;
+    raw.measures.default.simulation_samples = 50;
+    raw.measures.default.simulation_iterations = 5;
+    raw.measures.default.scca_confidence_level = 0.99;
+    test_case.TestData.Raw = raw;
+    configuration = write_configuration(test_case,raw);
+
+    dataset = test_case.TestData.Dataset;
+    dataset.Dates = datetime(2020,1,1) + days((0:23).');
+    dataset.FirmNames = ["A","B","C","D"];
+    stream = RandStream('mt19937ar','Seed',61);
+    dataset.Returns = 0.015 .* randn(stream,24,4) + 0.03 .* randn(stream,24,1) .* [0.6 0.8 1 1.2];
+    dataset.Capitalizations = 1e6 .* exp(cumsum(dataset.Returns,1)) .* [1 1.1 1.2 1.3];
+    dataset.Liabilities = 4e6 .* exp(cumsum(0.02 .* randn(stream,24,4),1));
+    dataset.CDS = 0.02 + 0.01 .* rand(stream,24,4);
+    dataset.RiskFreeRate = repmat(0.01,24,1);
+    dataset.Currency = "USD";
+    dataset.DefaultDates = [NaT(1,3) dataset.Dates(21)];
+    dataset.InsolvencyDates = [NaT(1,3) dataset.Dates(19)];
+    dataset.Returns(21:end,4) = NaN;
     save(configuration.Dataset,'dataset');
     test_case.TestData.Dataset = load_dataset(configuration.Dataset);
 

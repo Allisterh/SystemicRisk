@@ -6,8 +6,8 @@
 %   - 'T' for Student's T distribution.
 %
 % [OUTPUT]
-% g = A boolean n^2-by-n matrix representing the posterior density orthants.
-% p = A column vector of floats [0,1] of length n^2 representing the posterior density probabilities.
+% g = A boolean 2^n-by-n matrix representing the posterior density orthants.
+% p = A column vector of floats [0,1] of length 2^n representing the posterior density probabilities.
 
 function [g,p] = cimdo(varargin)
 
@@ -50,8 +50,6 @@ function [g,p] = cimdo_internal(r,pods,md)
         options_objective = optimset(optimset(@fsolve),'Display','none','TolFun',1e-6,'TolX',1e-6);
     end
 
-    up = isempty(getCurrentTask());
-
     [t,n] = size(r);
     k = 2^n;
     g = dec2bin(0:(2^n - 1),n) - '0';
@@ -64,22 +62,12 @@ function [g,p] = cimdo_internal(r,pods,md)
     if (strcmp(md,'N'))
         dts = norminv(1 - pods);
 
-        if (up)
-            parfor i = 1:k
-                g_i = g(i,:).';
-                lb = min([(-Inf * ~g_i) dts],[],2);
-                ub = max([(Inf * g_i) dts],[],2);
+        for i = 1:k
+            g_i = g(i,:).';
+            lb = min([(-Inf * ~g_i) dts],[],2);
+            ub = max([(Inf * g_i) dts],[],2);
 
-                q(i) = mvncdf_fast(c,lb,ub,options_mvncdf);
-            end
-        else
-            for i = 1:k
-                g_i = g(i,:).';
-                lb = min([(-Inf * ~g_i) dts],[],2);
-                ub = max([(Inf * g_i) dts],[],2);
-
-                q(i) = mvncdf_fast(c,lb,ub,options_mvncdf);
-            end
+            q(i) = mvncdf_fast(c,lb,ub,options_mvncdf);
         end
     else
         params = mle(rn(:),'Distribution','tLocationScale');
@@ -87,22 +75,12 @@ function [g,p] = cimdo_internal(r,pods,md)
 
         dts = tinv(1 - pods,df);
 
-        if (up)
-            parfor i = 1:k
-                g_i = g(i,:).';
-                lb = min([(-Inf * ~g_i) dts],[],2);
-                ub = max([(Inf * g_i) dts],[],2);
+        for i = 1:k
+            g_i = g(i,:).';
+            lb = min([(-Inf * ~g_i) dts],[],2);
+            ub = max([(Inf * g_i) dts],[],2);
 
-                q(i) = mvtcdf_fast(c,df,lb,ub,options_mvtcdf);
-            end
-        else
-            for i = 1:k
-                g_i = g(i,:).';
-                lb = min([(-Inf * ~g_i) dts],[],2);
-                ub = max([(Inf * g_i) dts],[],2);
-
-                q(i) = mvtcdf_fast(c,df,lb,ub,options_mvtcdf);
-            end
+            q(i) = mvtcdf_fast(c,df,lb,ub,options_mvtcdf);
         end
     end
 
@@ -398,7 +376,7 @@ function [f,p] = objective(x,n,pods,g,q)
     mu = x(1);
     lambda = x(2:end);
 
-    p = zeros(n + 1,1);
+    p = zeros(numel(q),1);
 
     for i = 1:numel(q)
         p(i) = q(i) * exp(-(1 + mu + (g(i,:) * lambda)));

@@ -1,7 +1,7 @@
 % [INPUT]
 % pods = A vector of floats [0,1] of length n representing the probabilities of default.
-% g = A boolean n^2-by-n matrix representing the posterior density orthants.
-% p = A vector of floats [0,1] of length n^2 representing the posterior density probabilities.
+% g = A boolean 2^n-by-n matrix representing the posterior density orthants.
+% p = A vector of floats [0,1] of length 2^n representing the posterior density probabilities.
 %
 % [OUTPUT]
 % jpod = A float [0,1] representing the Joint Probability of Default.
@@ -73,7 +73,7 @@ function [pods,g,p] = validate_input(pods,g,p)
         error('The value of ''pods'' is invalid. Expected input to be a vector containing at least 2 elements.');
     end
 
-    k = n^2;
+    k = 2^n;
 
     [kg,ng] = size(g);
 
