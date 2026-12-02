@@ -222,11 +222,11 @@ function y = mvncdf_fast(c,lb,ub,options)
         return;
     end
 
-    x = sol(1:(n - 1));
-    x(n) = 0;
+    x = zeros(n,1);
+    x(1:n-1) = sol(1:n-1);
 
-    mu = sol(n:((2 * n) - 2));
-    mu(n) = 0;
+    mu = zeros(n,1);
+    mu(1:n-1) = sol(n:2*n-2);
 
     c = cp * x;
     lb = lb - mu - c;
