@@ -1,6 +1,6 @@
 %% VERSION CHECK
 
-if (verLessThan('MATLAB','22.2'))
+if (isMATLABReleaseOlderThan("R2022b"))
     error('SystemicRisk:UnsupportedVersion','The minimum required MATLAB version is R2022b.');
 end
 
