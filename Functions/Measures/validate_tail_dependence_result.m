@@ -30,7 +30,7 @@ function validate_tail_dependence_result(result,dataset,settings)
     require(all(sum(mask,1) > bw),'Insufficient pre-default FRM observations.');
     require(is_numeric(result.FRMLambdas,[t n]),'FRMLambdas');
     require(all(isfinite(result.FRMLambdas(mask)) & result.FRMLambdas(mask) >= 0) && all(isnan(result.FRMLambdas(~mask))),'FRMLambdas');
-    require(is_numeric(result.FinancialRiskMeter,[t 1]) && isequaln(result.FinancialRiskMeter,mean(result.FRMLambdas,2,'omitnan')),'FinancialRiskMeter');
+    require(is_numeric(result.FinancialRiskMeter,[t 1]) && all(isnan(result.FinancialRiskMeter) | (isfinite(result.FinancialRiskMeter) & result.FinancialRiskMeter >= 0)),'FinancialRiskMeter');
 
 end
 

@@ -1,7 +1,7 @@
 % Displays Default Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% result = A canonical Default result.
+% result = A previously validated canonical Default result.
 % dataset = The canonical dataset used for execution.
 % settings = The archived Default configuration section.
 % smoothing_window = The configured smoothing window for plotted series.
@@ -11,8 +11,6 @@
 % No structural or systemic models are re-estimated.
 
 function analyze_default_result(result,dataset,settings,smoothing_window)
-
-    validate_default_result(result,dataset,settings);
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);

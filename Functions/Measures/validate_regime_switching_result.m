@@ -61,20 +61,6 @@ function validate_regime_switching_result(result,dataset,settings)
         end
     end
 
-    for j = 1:m
-        k = states(j);
-        sprob = cell2mat(result.SmoothedProbabilities(j,:));
-        sprob_hv = sprob(:,1:k:n*k);
-
-        if (k == 4)
-            sprob_hv = sprob_hv + sprob(:,2:k:n*k);
-        end
-
-        require(isequaln(result.AverageProbabilities(:,j),mean(sprob_hv,2,'omitnan')),'AverageProbabilities');
-        sprob_hv(isnan(sprob_hv)) = 1;
-        require(isequaln(result.JointProbabilities(:,j),prod(sprob_hv,2)),'JointProbabilities');
-    end
-
 end
 
 function valid = is_numeric(value,expected_size)

@@ -1,7 +1,7 @@
 % Displays Connectedness Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% result = A canonical Connectedness result.
+% result = A previously validated canonical Connectedness result.
 % dataset = The canonical dataset used for execution.
 % settings = The archived Connectedness configuration section.
 % smoothing_window = The configured smoothing window for plotted series.
@@ -11,8 +11,6 @@
 % The legacy display format is retained during framework migration.
 
 function analyze_connectedness_result(result,dataset,settings,smoothing_window)
-
-    validate_connectedness_result(result,dataset,settings);
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);

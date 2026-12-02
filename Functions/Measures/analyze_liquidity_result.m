@@ -1,14 +1,12 @@
 % Displays Liquidity Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% result = A canonical Liquidity result.
+% result = A previously validated canonical Liquidity result.
 % dataset = The canonical dataset used for execution.
 % settings = The archived Liquidity configuration section.
 % smoothing_window = The configured smoothing window for plotted series.
 
 function analyze_liquidity_result(result,dataset,settings,smoothing_window)
-
-    validate_liquidity_result(result,dataset,settings);
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);

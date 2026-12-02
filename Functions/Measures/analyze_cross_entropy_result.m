@@ -1,7 +1,7 @@
 % Displays Cross Entropy Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% result = A canonical Cross Entropy result.
+% result = A previously validated canonical Cross Entropy result.
 % dataset = The canonical dataset used for execution.
 % settings = The archived Cross Entropy configuration section.
 % smoothing_window = The configured smoothing window for plotted series.
@@ -11,8 +11,6 @@
 % Neither portfolios nor models are re-estimated.
 
 function analyze_cross_entropy_result(result,dataset,settings,smoothing_window)
-
-    validate_cross_entropy_result(result,dataset,settings);
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);

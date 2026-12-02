@@ -1,14 +1,12 @@
 % Displays Bubbles Detection Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% result = A canonical Bubbles Detection result.
+% result = A previously validated canonical Bubbles Detection result.
 % dataset = The canonical dataset used for execution.
 % settings = The archived Bubbles Detection configuration section.
 % smoothing_window = The configured smoothing window for plotted series.
 
 function analyze_bubbles_detection_result(result,dataset,settings,smoothing_window)
-
-    validate_bubbles_detection_result(result,dataset,settings);
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);

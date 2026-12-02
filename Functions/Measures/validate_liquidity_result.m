@@ -6,7 +6,7 @@
 % settings = The corresponding canonical Liquidity configuration section.
 %
 % [NOTES]
-% Validation checks the stored quantities and aggregate identities, not MEM
+% Validation checks stored quantities and sample alignment, not MEM
 % optimizer convergence or the scientific validity of the legacy estimators.
 
 function validate_liquidity_result(result,dataset,settings)
@@ -60,19 +60,6 @@ function validate_liquidity_result(result,dataset,settings)
     for j = 1:numel(knots)
         value = result.(knots{j});
         require(is_numeric(value,[1 n]) && all(ismember(value,2:15)),knots{j});
-    end
-
-    capitalizations = distress_data(dataset.Capitalizations,offsets);
-    weights = max(0,capitalizations ./ repmat(sum(capitalizations,2,'omitnan'),1,n));
-
-    for j = 1:numel(measures)
-        expected = sum(result.(measures{j}) .* weights,2,'omitnan');
-
-        if (ismember(measures{j},{'HHLR','ILLIQ','ILLIQC','TR'}))
-            expected = (expected - min(expected)) ./ (max(expected) - min(expected));
-        end
-
-        require(isequaln(result.(averages{j}),expected),averages{j});
     end
 
 end

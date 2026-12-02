@@ -6,8 +6,8 @@
 % settings = The corresponding canonical Cross Sectional configuration section.
 %
 % [NOTES]
-% Validation checks shapes, sample alignment and deterministic aggregates, not
-% optimizer convergence or the scientific validity of the legacy estimators.
+% Validation checks shapes and sample alignment, not optimizer convergence
+% or the scientific validity of the legacy estimators.
 
 function validate_cross_sectional_result(result,dataset,settings)
 
@@ -29,8 +29,6 @@ function validate_cross_sectional_result(result,dataset,settings)
     present = ~isnan(offsets);
     sample_lengths(present) = offsets(present) - 1;
     require(all(sample_lengths >= 5),'Insufficient pre-default sample');
-    cp = distress_data(dataset.Capitalizations,offsets);
-    weights = max(0,cp ./ repmat(sum(cp,2,'omitnan'),1,n));
 
     for i = 1:n
         require(isequal(result.ObservationIndices{i},(1:sample_lengths(i)).'),'ObservationIndices');
@@ -46,22 +44,15 @@ function validate_cross_sectional_result(result,dataset,settings)
         for i = 1:n
             require(all(isnan(value(sample_lengths(i)+1:end,i))),measures{j});
         end
-
-        require(isequaln(result.(averages{j}),sum(value .* weights,2,'omitnan')),averages{j});
     end
 
-    dates = datenum(dataset.Dates); %#ok<DATNM>
-    lb = dataset.Liabilities;
-    lbr = forward_roll_data(lb,dates,settings.LiabilityRollMonths);
+    require(is_numeric(result.TargetLiabilities,[t n]),'TargetLiabilities');
+    require(is_numeric(result.TargetLiabilitiesRolled,[t n]),'TargetLiabilitiesRolled');
 
-    if (isfield(dataset,'SeparateAccounts'))
-        sa = dataset.SeparateAccounts;
-        lb = lb - ((1 - settings.SeparateAccountsFraction) .* sa);
-        lbr = lbr - ((1 - settings.SeparateAccountsFraction) .* forward_roll_data(sa,dates,settings.LiabilityRollMonths));
+    for i = 1:n
+        require(all(isnan(result.TargetLiabilities(sample_lengths(i)+1:end,i))),'TargetLiabilities distress alignment');
     end
 
-    require(is_numeric(result.TargetLiabilities,[t n]) && isequaln(result.TargetLiabilities,lb),'TargetLiabilities');
-    require(is_numeric(result.TargetLiabilitiesRolled,[t n]) && isequaln(result.TargetLiabilitiesRolled,lbr),'TargetLiabilitiesRolled');
     require(is_numeric(result.RankingConcordance,[9 9]),'RankingConcordance');
     require(is_numeric(result.RankingStability,[1 9]),'RankingStability');
     require(isequaln(result.RankingConcordance,result.RankingConcordance.'),'RankingConcordance symmetry');

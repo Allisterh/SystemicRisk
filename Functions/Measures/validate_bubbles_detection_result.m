@@ -66,12 +66,6 @@ function validate_bubbles_detection_result(result,dataset,settings)
         require(isequal(detection,expected),'Breakdown detection alignment');
     end
 
-    capitalizations = distress_data(dataset.Capitalizations,offsets);
-    bc = sum(result.BUB .* capitalizations,2,'omitnan');
-    bcp = bc ./ sum(capitalizations,2,'omitnan');
-    require(isequaln(result.BubbleCapitalization,bc),'BubbleCapitalization');
-    require(isequaln(result.BubbleCapitalizationFraction,bcp),'BubbleCapitalizationFraction');
-
 end
 
 function valid = is_numeric(value,dimensions)

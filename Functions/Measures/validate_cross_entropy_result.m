@@ -72,8 +72,8 @@ function validate_cross_entropy_result(result,dataset,settings)
     end
 
     require(is_numeric(result.AverageDiDe,[nc nc]),'AverageDiDe');
-    expected = sum(cat(3,result.DiDe{:}),3) ./ t;
-    require(isequaln(result.AverageDiDe,expected),'AverageDiDe');
+    diagonal = diag(result.AverageDiDe);
+    require(all(diagonal == 1 | isnan(diagonal)),'AverageDiDe diagonal');
 
     values = [result.JPoD result.PCE result.SI result.SV];
     require(all(isnan(values) | (values >= 0 & values <= 1),'all'),'Probability or normalized measure outside [0,1]');

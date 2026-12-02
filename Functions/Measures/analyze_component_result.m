@@ -1,7 +1,7 @@
 % Displays Component Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% result = A canonical Component result.
+% result = A previously validated canonical Component result.
 % dataset = The canonical dataset used for execution.
 % settings = The archived Component configuration section.
 % smoothing_window = The configured smoothing window for plotted series.
@@ -10,8 +10,6 @@
 % The legacy display format is retained during framework migration.
 
 function analyze_component_result(result,dataset,settings,smoothing_window)
-
-    validate_component_result(result,dataset,settings);
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);

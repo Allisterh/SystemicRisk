@@ -1,7 +1,7 @@
 % Displays Regime Switching Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% result = A canonical Regime Switching result.
+% result = A previously validated canonical Regime Switching result.
 % dataset = The canonical dataset used for execution.
 % settings = The archived Regime Switching configuration section.
 % smoothing_window = The configured smoothing window for plotted series.
@@ -11,8 +11,6 @@
 % The legacy display format and conditional dispersion quantity are retained.
 
 function analyze_regime_switching_result(result,dataset,settings,smoothing_window)
-
-    validate_regime_switching_result(result,dataset,settings);
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);

@@ -1100,6 +1100,12 @@ function test_liquidity_workspace_only(test_case)
     verifySize(test_case,result.ILLIQC,[102 3]);
     verifySize(test_case,result.AverageILLIQC,[102 1]);
     verifyTrue(test_case,all(isnan(result.ILLIQC(96:end,3))));
+    caps = test_case.TestData.Dataset.Capitalizations;
+    caps(96:end,3) = NaN;
+    weights = max(0,caps ./ sum(caps,2,'omitnan'));
+    expected = sum(result.ILLIQC .* weights,2,'omitnan');
+    expected = (expected - min(expected)) ./ (max(expected) - min(expected));
+    verifyTrue(test_case,isequaln(result.AverageILLIQC,expected));
     [repeat,stopped] = run_liquidity(test_case.TestData.Dataset,configuration,[]);
     verifyFalse(test_case,stopped);
     fields = fieldnames(repeat);
@@ -1221,11 +1227,15 @@ function test_cross_sectional_execution_round_trip(test_case)
     verifySize(test_case,result.CAViaRIRMF,[3 1]);
     dataset = test_case.TestData.Dataset;
     settings = configuration.Measures.CrossSectional;
-    expected = dataset.Liabilities - ((1 - settings.SeparateAccountsFraction) .* dataset.SeparateAccounts);
-    verifyEqual(test_case,result.TargetLiabilities,expected);
+    lb = dataset.Liabilities;
+    sa = dataset.SeparateAccounts;
+    lb(161:end,3) = NaN;
+    sa(161:end,3) = NaN;
+    expected = lb - ((1 - settings.SeparateAccountsFraction) .* sa);
+    verifyTrue(test_case,isequaln(result.TargetLiabilities,expected));
     dates = datenum(dataset.Dates); %#ok<DATNM>
-    expected = forward_roll_data(dataset.Liabilities,dates,settings.LiabilityRollMonths) - ((1 - settings.SeparateAccountsFraction) .* forward_roll_data(dataset.SeparateAccounts,dates,settings.LiabilityRollMonths));
-    verifyEqual(test_case,result.TargetLiabilitiesRolled,expected);
+    expected = forward_roll_data(lb,dates,settings.LiabilityRollMonths) - ((1 - settings.SeparateAccountsFraction) .* forward_roll_data(sa,dates,settings.LiabilityRollMonths));
+    verifyTrue(test_case,isequaln(result.TargetLiabilitiesRolled,expected));
     caps = dataset.Capitalizations;
     caps(161:end,3) = NaN;
     weights = max(0,caps ./ repmat(sum(caps,2,'omitnan'),1,3));
@@ -1282,7 +1292,9 @@ function test_cross_sectional_multi_family_execution(test_case)
     [results,directory] = execute(test_case,configuration);
     assertEqual(test_case,fieldnames(results),{'Connectedness';'CrossSectional'});
     verifyEqual(test_case,results.Connectedness.ExecutionSerial,results.CrossSectional.ExecutionSerial);
-    verifyEqual(test_case,results.CrossSectional.TargetLiabilities,test_case.TestData.Dataset.Liabilities);
+    expected = test_case.TestData.Dataset.Liabilities;
+    expected(161:end,3) = NaN;
+    verifyTrue(test_case,isequaln(results.CrossSectional.TargetLiabilities,expected));
     verifyEqual(test_case,directory,"");
     verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
 
@@ -1317,6 +1329,7 @@ function test_cross_entropy_execution_round_trip(test_case)
     verifyEqual(test_case,result.ObservationIndices,extract_rolling_windows((1:24).',21));
     verifySize(test_case,result.JPoD,[24 1]);
     verifySize(test_case,result.DiDe,[24 1]);
+    verifyTrue(test_case,isequaln(result.AverageDiDe,sum(cat(3,result.DiDe{:}),3) ./ 24));
     verifySize(test_case,result.SI,[24 3]);
     verifySize(test_case,result.SV,[24 3]);
     verifyTrue(test_case,any(isfinite(result.JPoD)));

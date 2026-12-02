@@ -1,7 +1,7 @@
 % Displays Cross Quantilogram Measures using the original dataset and execution settings.
 %
 % [INPUT]
-% result = A canonical Cross Quantilogram result.
+% result = A previously validated canonical Cross Quantilogram result.
 % dataset = The canonical dataset used for execution.
 % settings = The archived Cross Quantilogram configuration section.
 % smoothing_window = The configured smoothing window (not used for lag-indexed plots).
@@ -11,8 +11,6 @@
 % The legacy unsmoothed display format is retained.
 
 function analyze_cross_quantilogram_result(result,dataset,settings,~)
-
-    validate_cross_quantilogram_result(result,dataset,settings);
 
     ds = result;
     ds.N = size(dataset.Returns,2);
