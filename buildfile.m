@@ -1,12 +1,31 @@
 function plan = buildfile()
 
-    %if (verLessThan('MATLAB','23.2'))
-    %    error('SystemicRisk:UnsupportedVersion','The minimum required MATLAB version is R2023b.');
-    %end
+    if (verLessThan('MATLAB','22.2'))
+        error('SystemicRisk:UnsupportedVersion','The minimum required MATLAB version is R2022b.');
+    end
 
     plan = buildplan(localfunctions);
-    plan("check") = matlab.buildtool.tasks.CodeIssuesTask(["Core" "Functions" "Tests" "analyze.m" "initialize.m" "run.m" "buildfile.m"]);
     plan.DefaultTasks = ["check" "test"];
+
+end
+
+function checkTask(context)
+
+    sources = ["Core" "Functions" "Tests" "analyze.m" "initialize.m" "run.m" "buildfile.m"];
+    errors = 0;
+
+    for i = 1:numel(sources)
+        issues = codeIssues(fullfile(context.Plan.RootFolder,sources(i)));
+        errors = errors + nnz(string(issues.Issues.Severity) == "error");
+
+        if (~isempty(issues.Issues))
+            disp(issues.Issues);
+        end
+    end
+
+    if (errors > 0)
+        error('SystemicRisk:CodeIssues','Code Analyzer reported %d error(s).',errors);
+    end
 
 end
 

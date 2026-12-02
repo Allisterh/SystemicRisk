@@ -936,7 +936,7 @@ function plot_scores_overall(ds,id)
             ctooltip{j} = [ds.SM{j} ': ' sprintf('%.2f',sm_scores(j,i))];
         end
 
-        ctooltips{i} = strjoin(ctooltip,new_line());
+        ctooltips{i} = strjoin(ctooltip,newline);
     end
 
     f = figure('Name','Measures Comparison > Overall Scores','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);

@@ -49,31 +49,31 @@ function ds = validate_dataset_internal(ds,category,categories)
 
     if (isempty(result))
         if (~isempty(result_date))
-            error(['The dataset field ''ResultDate'' is invalid.' new_line() 'Expected value to be empty.']);
+            error(['The dataset field ''ResultDate'' is invalid.' newline 'Expected value to be empty.']);
         end
 
         if (~isempty(result_analysis))
-            error(['The dataset field ''ResultAnalysis'' is invalid.' new_line() 'Expected value to be empty.']);
+            error(['The dataset field ''ResultAnalysis'' is invalid.' newline 'Expected value to be empty.']);
         end
 
         if (~isempty(result_serial))
-            error(['The dataset field ''ResultSerial'' is invalid.' new_line() 'Expected value to be empty.']);
+            error(['The dataset field ''ResultSerial'' is invalid.' newline 'Expected value to be empty.']);
         end
     else
         if (~ismember(result,categories))
-            error(['The dataset field ''Result'' is invalid.' new_line() 'Expected value to be a string containing a valid result category.']);
+            error(['The dataset field ''Result'' is invalid.' newline 'Expected value to be a string containing a valid result category.']);
         end
 
         if (isempty(result_date) || (result_date < creation_date))
-            error(['The dataset field ''ResultDate'' is invalid.' new_line() 'Expected value to be a numeric date greater than or equal to ' datestr(creation_date,'dd/mm/yyyy') '.']); %#ok<DATST> 
+            error(['The dataset field ''ResultDate'' is invalid.' newline 'Expected value to be a numeric date greater than or equal to ' datestr(creation_date,'dd/mm/yyyy') '.']); %#ok<DATST> 
         end
 
         if (isempty(result_analysis))
-            error(['The dataset field ''ResultAnalysis'' is invalid.' new_line() 'Expected value to be a function handle.']);
+            error(['The dataset field ''ResultAnalysis'' is invalid.' newline 'Expected value to be a function handle.']);
         end
 
         if (isempty(result_serial))
-            error(['The dataset field ''ResultSerial'' is invalid.' new_line() 'Expected value to be a function handle.']);
+            error(['The dataset field ''ResultSerial'' is invalid.' newline 'Expected value to be a function handle.']);
         end
     end
 
@@ -123,7 +123,7 @@ function ds = validate_dataset_internal(ds,category,categories)
     crises_type = validate_field(ds,'CrisesType',{'char'},{'nonempty' 'size' [1 1]});
 
     if (~strcmp(crises_type,'E') && ~strcmp(crises_type,'R'))
-        error(['The dataset field ''CrisesType'' is invalid.' new_line() 'Expected value to be either ''E'' or ''R''.']);
+        error(['The dataset field ''CrisesType'' is invalid.' newline 'Expected value to be either ''E'' or ''R''.']);
     end
 
     if (crises == 0)
@@ -219,7 +219,7 @@ function value = validate_field(ds,field_name,field_type,field_validator)
 
     if (value_iscellstr)
         if (~iscellstr(value) || any(cellfun(@length,value) == 0) || any(cellfun(@(x)size(x,1),value) ~= 1)) %#ok<ISCLSTR>
-            error(['The dataset field ''' field_name ''' is invalid.' new_line() 'Expected value to be a cell array of non-empty character vectors.']);
+            error(['The dataset field ''' field_name ''' is invalid.' newline 'Expected value to be a cell array of non-empty character vectors.']);
         end
 
         field_type{1} = 'cell';
@@ -238,7 +238,7 @@ function value = validate_field(ds,field_name,field_type,field_validator)
     try
         validateattributes(value,field_type,field_validator);
     catch e
-        error(['The dataset field ''' field_name ''' is invalid.' new_line() strrep(e.message,'Expected input','Expected value')]);
+        error(['The dataset field ''' field_name ''' is invalid.' newline strrep(e.message,'Expected input','Expected value')]);
     end
 
     if (value_isfinite)
@@ -248,7 +248,7 @@ function value = validate_field(ds,field_name,field_type,field_validator)
         try
             validateattributes(value_check,field_type,{'finite'});
         catch
-            error(['The dataset field ''' field_name ''' is invalid.' new_line() 'Expected value to be finite.']);
+            error(['The dataset field ''' field_name ''' is invalid.' newline 'Expected value to be finite.']);
         end
     end
 
@@ -259,7 +259,7 @@ function value = validate_field(ds,field_name,field_type,field_validator)
         try
             validateattributes(value_check,field_type,{'>',1});
         catch
-            error(['The dataset field ''' field_name ''' is invalid.' new_line() 'Expected value to contain all the finite values > 1.']);
+            error(['The dataset field ''' field_name ''' is invalid.' newline 'Expected value to contain all the finite values > 1.']);
         end
     end
 

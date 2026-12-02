@@ -47,14 +47,14 @@ function safe_plot_internal(handle)
 
         try
             r = getReport(e,'Extended','Hyperlinks','off');
-            r = strsplit(r,new_line());
+            r = strsplit(r,newline);
             r = cellfun(@(x)['  ' x],r,'UniformOutput',false);
-            r = strjoin(r,new_line());
+            r = strjoin(r,newline);
             r = clear_text(r);
 
-            warning('MATLAB:SystemicRisk',['The following exception occurred in the plotting function ''' name ''':' new_line() r]);
+            warning('MATLAB:SystemicRisk',['The following exception occurred in the plotting function ''' name ''':' newline r]);
         catch
-            warning('MATLAB:SystemicRisk',['The following exception occurred in the plotting function ''' name ''':' new_line() e.message]);
+            warning('MATLAB:SystemicRisk',['The following exception occurred in the plotting function ''' name ''':' newline e.message]);
         end
     end
 

@@ -349,22 +349,20 @@ function plot_rankings(ds,id)
     set(sub_1,'YLim',[0 1]);
     title(sub_1,'Ranking Stability');
 
-    if (~verLessThan('MATLAB','8.4'))
-        tl = get(sub_1,'XTickLabel');
-        tl_new = cell(size(tl));
+    tl = get(sub_1,'XTickLabel');
+    tl_new = cell(size(tl));
 
-        for i = 1:length(tl)
-            tl_i = tl{i};
+    for i = 1:length(tl)
+        tl_i = tl{i};
 
-            if (ismember(tl_i,labels(1:3)))
-                tl_new{i} = ['\color[rgb]{0.5 0.5 0.5}\bf{' tl_i '}'];
-            else
-                tl_new{i} = ['\bf{' tl_i '}'];
-            end
+        if (ismember(tl_i,labels(1:3)))
+            tl_new{i} = ['\color[rgb]{0.5 0.5 0.5}\bf{' tl_i '}'];
+        else
+            tl_new{i} = ['\bf{' tl_i '}'];
         end
-
-        set(sub_1,'XTickLabel',tl_new);
     end
+
+    set(sub_1,'XTickLabel',tl_new);
 
     sub_2 = subplot(1,2,2);
     pcolor([rc zeros(n,1); zeros(1,n + 1)]);
@@ -376,37 +374,35 @@ function plot_rankings(ds,id)
     set(sub_2,'YDir','reverse','YTick',off,'YTickLabels',labels,'YTickLabelRotation',45);
     title(sub_2,'Ranking Concordance');
 
-    if (~verLessThan('MATLAB','8.4'))
-        tl = get(sub_2,'XTickLabel');
-        tl_new = cell(size(tl));
+    tl = get(sub_2,'XTickLabel');
+    tl_new = cell(size(tl));
 
-        for i = 1:length(tl)
-            tl_i = tl{i};
+    for i = 1:length(tl)
+        tl_i = tl{i};
 
-            if (ismember(tl_i,labels(1:3)))
-                tl_new{i} = ['\color[rgb]{0.5 0.5 0.5}\bf{' tl_i '}'];
-            else
-                tl_new{i} = ['\bf{' tl_i '}'];
-            end
+        if (ismember(tl_i,labels(1:3)))
+            tl_new{i} = ['\color[rgb]{0.5 0.5 0.5}\bf{' tl_i '}'];
+        else
+            tl_new{i} = ['\bf{' tl_i '}'];
         end
-
-        set(sub_2,'XTickLabel',tl_new);
-
-        tl = get(sub_2,'YTickLabel');
-        tl_new = cell(size(tl));
-
-        for i = 1:length(tl)
-            tl_i = tl{i};
-
-            if (ismember(tl_i,labels(1:3)))
-                tl_new{i} = ['\color[rgb]{0.5 0.5 0.5}\bf{' tl_i '} '];
-            else
-                tl_new{i} = ['\bf{' tl_i '} '];
-            end
-        end
-
-        set(sub_2,'YTickLabel',tl_new);
     end
+
+    set(sub_2,'XTickLabel',tl_new);
+
+    tl = get(sub_2,'YTickLabel');
+    tl_new = cell(size(tl));
+
+    for i = 1:length(tl)
+        tl_i = tl{i};
+
+        if (ismember(tl_i,labels(1:3)))
+            tl_new{i} = ['\color[rgb]{0.5 0.5 0.5}\bf{' tl_i '} '];
+        else
+            tl_new{i} = ['\bf{' tl_i '} '];
+        end
+    end
+
+    set(sub_2,'YTickLabel',tl_new);
 
     figure_title(f,'Rankings (Kendall''s W)');
 

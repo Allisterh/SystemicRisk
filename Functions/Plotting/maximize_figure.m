@@ -25,13 +25,7 @@ function maximize_figure_internal(f)
 
     pause(0.1);
 
-    if (verLessThan('MATLAB','9.4'))
-        frame = get(f,'JavaFrame'); %#ok<JAVFM> 
-        set(frame,'Maximized',true);
-    else
-        set(f,'WindowState','maximized');
-    end
-
+    set(f,'WindowState','maximized');
     drawnow();
 
 end

@@ -220,7 +220,7 @@ function plots_adjustable = validate_plots_structure(plots_allocation,plots_span
         [check,indices] = ismember(plot_span,plots_grid);
 
         if (~all(check))
-            error(['The structure field ''PlotsSpan'' is invalid.' new_line() 'Expected content ' num2str(i) ' to define valid grid cells.']);
+            error(['The structure field ''PlotsSpan'' is invalid.' newline 'Expected content ' num2str(i) ' to define valid grid cells.']);
         end
 
         plot_cells = false(size(plots_grid));
@@ -229,13 +229,13 @@ function plots_adjustable = validate_plots_structure(plots_allocation,plots_span
         chunks = arrayfun(@(s)plot_cells(s.SubarrayIdx{:}),regionprops(bwconncomp(plot_cells,4),'SubarrayIdx'),'UniformOutput',false);
 
         if (numel(chunks) ~= 1)
-            error(['The structure field ''PlotsSpan'' is invalid.' new_line() 'Expected content ' num2str(i) ' to define a single subset of grid cells.']);
+            error(['The structure field ''PlotsSpan'' is invalid.' newline 'Expected content ' num2str(i) ' to define a single subset of grid cells.']);
         end
 
         plot_cells_isolated = chunks{1};
 
         if (any(any(plot_cells_isolated == 0)))
-            error(['The structure field ''PlotsSpan'' is invalid.' new_line() 'Expected content ' num2str(i) ' to define a contiguous subset of grid cells.']);
+            error(['The structure field ''PlotsSpan'' is invalid.' newline 'Expected content ' num2str(i) ' to define a contiguous subset of grid cells.']);
         end
         
         rc = unique(sum(plot_cells_isolated,2));
@@ -251,7 +251,7 @@ function plots_adjustable = validate_plots_structure(plots_allocation,plots_span
     end
 
     if (any(any(plot_cells_count > 1)))
-        error(['The structure field ''PlotsSpan'' is invalid.' new_line() 'Expected contents to define non-overlapping subplot areas.']);
+        error(['The structure field ''PlotsSpan'' is invalid.' newline 'Expected contents to define non-overlapping subplot areas.']);
     end
 
 end
@@ -284,16 +284,16 @@ function validate_content(field_name,content,content_type,content_validator)
             content_validator = {'scalar'};
         elseif (iscellstr(content)) %#ok<ISCLSTR>
             if (any(cellfun(@length,content) == 0))
-                error(['The structure field ''' field_name ''' is invalid.' new_line() 'Expected contents to be function handles or cell arrays of non-empty character vectors.']);
+                error(['The structure field ''' field_name ''' is invalid.' newline 'Expected contents to be function handles or cell arrays of non-empty character vectors.']);
             end
 
             content_type{1} = 'cell';
         else
-            error(['The structure field ''' field_name ''' is invalid.' new_line() 'Expected contents to be function handles or cell arrays of non-empty character vectors.']);
+            error(['The structure field ''' field_name ''' is invalid.' newline 'Expected contents to be function handles or cell arrays of non-empty character vectors.']);
         end
     elseif (content_iscellstr)
         if (~iscellstr(content) || any(any(cellfun(@length,content) == 0))) %#ok<ISCLSTR>
-            error(['The structure field ''' field_name ''' is invalid.' new_line() 'Expected contents to be cell arrays of non-empty character vectors.']);
+            error(['The structure field ''' field_name ''' is invalid.' newline 'Expected contents to be cell arrays of non-empty character vectors.']);
         end
 
         content_type{1} = 'cell';
@@ -302,7 +302,7 @@ function validate_content(field_name,content,content_type,content_validator)
     try
         validateattributes(content,content_type,content_validator);
     catch e
-        error(['The structure field ''' field_name ''' is invalid.' new_line() strrep(e.message,'Expected input','Expected contents')]);
+        error(['The structure field ''' field_name ''' is invalid.' newline strrep(e.message,'Expected input','Expected contents')]);
     end
 
 end
@@ -321,7 +321,7 @@ function value = validate_field(data,field_name,field_type,field_validator,conte
         try
             validateattributes(value,field_type,field_validator);
         catch e
-            error(['The structure field ''' field_name ''' is invalid.' new_line() strrep(e.message,'Expected input','Expected value')]);
+            error(['The structure field ''' field_name ''' is invalid.' newline strrep(e.message,'Expected input','Expected value')]);
         end
 
         if (~isempty(content_type) && ~isempty(content_validator))
@@ -336,7 +336,7 @@ function value = validate_field(data,field_name,field_type,field_validator,conte
 
         if (value_iscellstr)
             if (~iscellstr(value) || any(any(cellfun(@length,value) == 0))) %#ok<ISCLSTR>
-                error(['The structure field ''' field_name ''' is invalid.' new_line() 'Expected value to be a cell array of non-empty character vectors.']);
+                error(['The structure field ''' field_name ''' is invalid.' newline 'Expected value to be a cell array of non-empty character vectors.']);
             end
 
             field_type{1} = 'cell';
@@ -345,7 +345,7 @@ function value = validate_field(data,field_name,field_type,field_validator,conte
         try
             validateattributes(value,field_type,field_validator);
         catch e
-            error(['The structure field ''' field_name ''' is invalid.' new_line() strrep(e.message,'Expected input','Expected value')]);
+            error(['The structure field ''' field_name ''' is invalid.' newline strrep(e.message,'Expected input','Expected value')]);
         end
     end
 

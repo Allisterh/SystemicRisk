@@ -172,12 +172,8 @@ function plot_crises(ds,id)
         dcm = datacursormode(f);
         set(dcm,'Enable','on','SnapToDataVertex','off','UpdateFcn',@(targ,evtd)create_tooltip(targ,evtd,tooltips));
 
-        if (verLessThan('MATLAB','9.7'))
-            createDatatip(dcm,tooltips_target,[1 1]);
-        else
-            for i = 1:numel(tooltips_target)
-                createDatatip(dcm,tooltips_target(i),[1 1]);
-            end
+        for i = 1:numel(tooltips_target)
+            createDatatip(dcm,tooltips_target(i),[1 1]);
         end
     end
 
