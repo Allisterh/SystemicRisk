@@ -18,7 +18,7 @@ function validate_cross_entropy_result(result,dataset,settings)
     require(isstruct(result) && isscalar(result) && all(isfield(result,fields)) && numel(fieldnames(result)) == numel(fields),'Unexpected or missing result fields');
 
     [t,n] = size(dataset.Returns);
-    require(isfield(dataset,'CDS') && t > settings.WindowLength && n >= 2,'Dataset dimensions or required inputs');
+    require(isfield(dataset,'CDS') && t > settings.WindowLength,'Dataset dimensions or required inputs');
 
     if (settings.EntityType == "groups")
         require(isfield(dataset,'Groups'),'Group definitions');

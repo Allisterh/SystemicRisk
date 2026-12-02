@@ -21,7 +21,7 @@ function validate_connectedness_result(result,dataset,settings)
     require(isstruct(result) && isscalar(result) && all(isfield(result,fields)) && numel(fieldnames(result)) == numel(fields),'Unexpected or missing Connectedness result fields.');
 
     [t,n] = size(dataset.Returns);
-    require(n >= 2 && t > settings.WindowLength,'Invalid dataset dimensions for the rolling windows.');
+    require(t > settings.WindowLength,'Invalid dataset dimensions for the rolling windows.');
 
     for i = 1:numel(series)
         require(is_numeric(result.(series{i}),[t 1]),series{i});

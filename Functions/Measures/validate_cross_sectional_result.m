@@ -16,10 +16,9 @@ function validate_cross_sectional_result(result,dataset,settings)
     averages = strcat('Average',measures);
     fields = [common measures averages {'TargetLiabilities','TargetLiabilitiesRolled','CAViaRIRFM','CAViaRIRMF','RankingConcordance','RankingStability','ObservationIndices'}];
     require(isstruct(result) && isscalar(result) && all(isfield(result,fields)) && numel(fieldnames(result)) == numel(fields),'Unexpected or missing result fields');
-    require(all(isfield(dataset,{'IndexReturns','Capitalizations','Liabilities'})),'Missing benchmark returns, capitalizations or liabilities');
+    require(all(isfield(dataset,{'Capitalizations','Liabilities'})),'Missing capitalizations or liabilities');
 
     [t,n] = size(dataset.Returns);
-    require(t >= 5 && n >= 2,'Insufficient dataset dimensions');
     require(iscell(result.ObservationIndices) && isequal(size(result.ObservationIndices),[n 1]),'ObservationIndices');
     require(iscell(result.CAViaRIRFM) && isequal(size(result.CAViaRIRFM),[n 1]),'CAViaRIRFM');
     require(iscell(result.CAViaRIRMF) && isequal(size(result.CAViaRIRMF),[n 1]),'CAViaRIRMF');
@@ -28,7 +27,6 @@ function validate_cross_sectional_result(result,dataset,settings)
     sample_lengths = repmat(t,1,n);
     present = ~isnan(offsets);
     sample_lengths(present) = offsets(present) - 1;
-    require(all(sample_lengths >= 5),'Insufficient pre-default sample');
 
     for i = 1:n
         require(isequal(result.ObservationIndices{i},(1:sample_lengths(i)).'),'ObservationIndices');

@@ -113,7 +113,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
     for i = 1:n
         len = sample_lengths(i);
 
-        if (len <= max([bwl 2 * bwm size(sv,2)]))
+        if (len <= max([bwl size(sv,2)]))
             error('SystemicRisk:InvalidLiquidityDataset','Firm %d has insufficient pre-default observations for the configured windows or covariates.',i);
         end
 

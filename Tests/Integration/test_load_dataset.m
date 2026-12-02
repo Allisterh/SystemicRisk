@@ -9,6 +9,7 @@ function setupOnce(test_case)
 
     test_directory = fileparts(mfilename('fullpath'));
     project_root = fileparts(fileparts(test_directory));
+    test_case.TestData.Root = project_root;
     test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(project_root,'Functions','Utilities')));
     test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(project_root,'Functions','Validation')));
     test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(project_root,'Tests','Fixtures')));
@@ -19,6 +20,18 @@ function setup(test_case)
 
     fixture = test_case.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture());
     test_case.TestData.Path = fullfile(string(fixture.Folder),"dataset.mat");
+
+end
+
+function test_example_datasets(test_case)
+
+    root = test_case.TestData.Root;
+    names = ["Example_Large","Example_Small_1","Example_Small_2","Example_Small_3"];
+
+    for i = 1:numel(names)
+        dataset = load_dataset(fullfile(root,"Datasets",names(i) + ".mat"));
+        verifyEqual(test_case,dataset.SchemaVersion,1);
+    end
 
 end
 

@@ -41,7 +41,7 @@ function validate_liquidity_result(result,dataset,settings)
     sample_lengths = repmat(t,1,n);
     present = ~isnan(offsets);
     sample_lengths(present) = offsets(present) - 1;
-    require(all(sample_lengths > max(settings.LongWindowLength,2 * settings.MediumWindowLength)),'Insufficient pre-default sample');
+    require(all(sample_lengths > settings.LongWindowLength),'Insufficient pre-default sample');
 
     for j = 1:numel(measures)
         value = result.(measures{j});

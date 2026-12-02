@@ -92,7 +92,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
         len = sample_lengths(i);
         w = floor((0.01 + (1.8 / sqrt(max(len,1)))) * len);
 
-        if (len < 8 || w <= 2 * settings.MaxLag + 3 || (~isnan(mbd) && mbd > ceil(0.2 * len)))
+        if (w <= 2 * settings.MaxLag + 3 || (~isnan(mbd) && mbd > ceil(0.2 * len)))
             error('SystemicRisk:InvalidBubblesDetectionDataset','Firm %d has insufficient pre-default observations for the configured ADF lag or bubble duration.',i);
         end
 

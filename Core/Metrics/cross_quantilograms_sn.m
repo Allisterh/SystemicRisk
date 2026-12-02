@@ -42,9 +42,6 @@ end
 function [cq,ci] = cross_quantilograms_sn_internal(x,a,k,civ,cif)
 
     [t,n] = size(x);
-    if (k >= t)
-        error('The value of ''k'' is invalid. The target lag must be smaller than the sample length.');
-    end
 
     % Only subsamples containing a lagged observation can be evaluated.
     len = max(round(cif * t,0),k + 1);

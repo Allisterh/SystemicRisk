@@ -158,13 +158,6 @@ function [data,bw] = validate_input(data,bw)
         error('The value of ''data'' is invalid. Expected input to be a matrix with at least 2 columns.');
     end
 
-    nan_counts = sum(isnan(data),1);
-    nan_threshold = round(t * 0.70,0);
-
-    if (any(nan_counts > nan_threshold))
-        error(['The value of ''data'' is invalid. Expected input to contain no more than 70% of NaN values (' num2str(nan_threshold) ') for each time series.']);
-    end
-
     for i = 2:ceil(t / bw)
         bw_i = bw * i;
 

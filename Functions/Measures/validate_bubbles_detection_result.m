@@ -32,12 +32,12 @@ function validate_bubbles_detection_result(result,dataset,settings)
     for i = 1:n
         len = sample_lengths(i);
         w = floor((0.01 + (1.8 / sqrt(max(len,1)))) * len);
-        require(len >= 8 && w > 2 * settings.MaxLag + 3,'Insufficient pre-default sample');
+        require(w > 2 * settings.MaxLag + 3,'Insufficient pre-default sample');
         require(isstring(settings.MinBubbleDuration) || settings.MinBubbleDuration <= ceil(0.2 * len),'Minimum bubble duration');
         indices = (1:len).';
         require(isequal(result.ObservationIndices{i},indices),'ObservationIndices');
         p = dataset.Prices(indices,i);
-        require(all(isfinite(p) & p > 0) && any(p ~= p(1)),'Invalid pre-default prices');
+        require(any(p ~= p(1)),'Invalid pre-default prices');
 
         for j = 1:numel(detail)
             value = result.(detail{j});

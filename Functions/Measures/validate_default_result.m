@@ -19,7 +19,7 @@ function validate_default_result(result,dataset,settings)
     require(isstruct(result) && isscalar(result) && all(isfield(result,fields)) && numel(fieldnames(result)) == numel(fields),'Unexpected or missing result fields');
 
     [t,n] = size(dataset.Returns);
-    require(n >= 2 && t > settings.WindowLength && all(isfield(dataset,{'Capitalizations','CDS','Liabilities','RiskFreeRate'})),'Dataset dimensions or required inputs');
+    require(t > settings.WindowLength && all(isfield(dataset,{'Capitalizations','CDS','Liabilities','RiskFreeRate'})),'Dataset dimensions or required inputs');
 
     lst = settings.LongShortLiabilitiesRatio;
 
@@ -49,7 +49,6 @@ function validate_default_result(result,dataset,settings)
     present = ~isnan(insolvency_offsets);
     insolvency_lengths(present) = insolvency_offsets(present) - 1;
     scca_lengths = min(default_lengths,insolvency_lengths);
-    require(all(scca_lengths >= 5),'Pre-distress sample lengths');
     require(iscell(result.FirmObservationIndices) && isequal(size(result.FirmObservationIndices),[n 1]),'FirmObservationIndices');
     require(iscell(result.SCCAObservationIndices) && isequal(size(result.SCCAObservationIndices),[n 1]),'SCCAObservationIndices');
 

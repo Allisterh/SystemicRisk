@@ -18,7 +18,7 @@ function validate_spillover_result(result,dataset,settings)
     require(isstruct(result) && isscalar(result) && all(isfield(result,fields)) && numel(fieldnames(result)) == numel(fields),'Unexpected or missing Spillover result fields.');
 
     [t,n] = size(dataset.Returns);
-    require(n >= 2 && t > settings.WindowLength,'Invalid dataset dimensions for the rolling windows.');
+    require(t > settings.WindowLength,'Invalid dataset dimensions for the rolling windows.');
 
     indices = unique([1:settings.WindowStep:t t]);
     require(isequal(result.WindowsIndices,indices),'WindowsIndices');

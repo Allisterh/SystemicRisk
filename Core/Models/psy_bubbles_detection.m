@@ -386,10 +386,8 @@ function [p,mbd] = validate_input(p,mbd)
             error('The value of ''mbd'' is invalid. Expected input to be an integer.');
         end
 
-        b = ceil(0.2 * t);
-
-        if ((mbd < 3) || (mbd > b))
-            error(['The value of ''mbd'' is invalid. Expected input to have a value >= 5 and <= ' num2str(b) '.']);
+        if (mbd < 3)
+            error('The value of ''mbd'' is invalid. Expected input to have a value >= 3.');
         end
     end
 

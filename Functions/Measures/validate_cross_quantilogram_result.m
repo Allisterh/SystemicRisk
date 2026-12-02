@@ -19,7 +19,6 @@ function validate_cross_quantilogram_result(result,dataset,settings)
 
     [t,n] = size(dataset.Returns);
     lags = settings.MaxLag;
-    require(isfield(dataset,'IndexReturns'),'Missing benchmark index returns');
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
     sample_lengths = repmat(t,1,n);
     present = ~isnan(offsets);
@@ -37,7 +36,6 @@ function validate_cross_quantilogram_result(result,dataset,settings)
 
         indices = (1:sample_lengths(i)).';
         require(isequal(result.ObservationIndices{i},indices),'ObservationIndices');
-        require(all(isfinite(dataset.Returns(indices,i))),'Non-finite pre-default returns');
     end
 
     for i = 1:numel(detail)

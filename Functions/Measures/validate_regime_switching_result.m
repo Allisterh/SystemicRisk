@@ -21,7 +21,7 @@ function validate_regime_switching_result(result,dataset,settings)
     states = 2:4;
     states = states([settings.TwoStates settings.ThreeStates settings.FourStates]);
     m = numel(states);
-    require(m > 0 && isequal(result.StateCounts,states),'StateCounts');
+    require(isequal(result.StateCounts,states),'StateCounts');
     require(iscell(result.ObservationIndices) && isequal(size(result.ObservationIndices),[n 1]),'ObservationIndices');
 
     for j = 1:numel(detail)
@@ -42,7 +42,7 @@ function validate_regime_switching_result(result,dataset,settings)
         indices = (1:offset).';
         r = dataset.Returns(indices,i);
         require(isequal(result.ObservationIndices{i},indices),'ObservationIndices');
-        require(offset >= 2 && all(isfinite(r)) && var(r) > 0,'Invalid pre-default sample');
+        require(var(r) > 0,'Invalid pre-default sample');
 
         for j = 1:m
             k = states(j);

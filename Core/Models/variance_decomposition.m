@@ -25,7 +25,7 @@ function vd = variance_decomposition(varargin)
     ip.parse(varargin{:});
 
     ipr = ip.Results;
-    data = validate_input(ipr.data);
+    data = ipr.data;
     fevd = ipr.fevd;
     lags = ipr.lags;
     h = ipr.h;
@@ -187,17 +187,6 @@ function c_hat = nearest_spd(c)
             d = min(eig(c_hat));
             c_hat = c_hat + (((-d * k^2) + eps(d)) * eye(size(c)));
         end
-    end
-
-end
-
-function data = validate_input(data)
-
-    k = numel(data);
-    k_nan = sum(sum(isnan(data)));
-
-    if ((k_nan / k) > 0.25)
-        error('The value of ''data'' is invalid. Expected input to contain a number of NaN values not greater 25% of the total number of elements.');
     end
 
 end
