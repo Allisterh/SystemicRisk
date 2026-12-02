@@ -16,7 +16,6 @@ function analyze_cross_sectional_result(result,dataset,settings,smoothing_window
     ds.K = settings.ConfidenceLevel;
     ds.CAR = settings.CapitalAdequacyRatio;
     ds.D = settings.MarketDecline;
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
 
     k_all_label = [' (K=' num2str(ds.K * 100) '%)'];
     ses_label = [' (CAR=' num2str(ds.CAR * 100) '%)'];

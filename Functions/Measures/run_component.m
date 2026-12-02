@@ -11,7 +11,7 @@
 %
 % [NOTES]
 % The legacy Component calculations and plotting logic are retained during framework migration.
-% Derived legacy fields and distress masking are confined to the local working copy.
+% Derived legacy fields are confined to the local working copy.
 % The result contains only family-specific outputs; execution metadata is assigned centrally.
 
 function [result,stopped] = run_component(dataset,configuration,pool)
@@ -24,7 +24,7 @@ function [result,stopped] = run_component(dataset,configuration,pool)
 
     settings = configuration.Measures.Component;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow,execution);
+    [ds,task_arguments] = prepare_execution(dataset,settings,execution);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating component measures...');
@@ -51,9 +51,9 @@ function [result,stopped] = run_component(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window,execution)
+function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
 
-    ds = prepare_dataset(dataset,settings,smoothing_window);
+    ds = prepare_dataset(dataset,settings);
     ds = initialize(ds,settings.WindowLength,settings.CATFINConfidenceLevel,...
         settings.CATFINDecayFactor,settings.CATFINGPDThreshold,settings.AbsorptionFraction);
 
@@ -79,31 +79,18 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_wind
 
 end
 
-function ds = prepare_dataset(dataset,settings,smoothing_window)
+function ds = prepare_dataset(dataset,settings)
 
     [t,n] = size(dataset.Returns);
 
-    if (n < 3 || t <= settings.WindowLength)
-        error('SystemicRisk:InvalidComponentDataset','The legacy Component runner requires at least three firms and more observations than its rolling window length.');
-    end
-
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidComponentDataset','The smoothing window must not exceed the number of observations.');
+    if (t <= settings.WindowLength)
+        error('SystemicRisk:InvalidComponentDataset','The legacy Component runner requires more observations than its rolling window length.');
     end
 
     ds = dataset;
     ds.N = n;
     ds.T = t;
     ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
-
-    % Preserve the legacy Component policy: exclude defaulted observations
-    % from the default date onwards, without modifying the input dataset.
-    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
-    ds.Returns = distress_data(dataset.Returns,offsets);
-
-    if (any(all(isnan(ds.Returns),2)) || any(all(isnan(ds.Returns),1)))
-        error('SystemicRisk:InvalidComponentDataset','The legacy Component runner requires at least one usable return per date and per firm.');
-    end
 
 end
 

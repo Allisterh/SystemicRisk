@@ -23,7 +23,7 @@ function [result,stopped] = run_bubbles_detection(dataset,configuration,pool)
 
     settings = configuration.Measures.BubblesDetection;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,execution,configuration.Analysis.SmoothingWindow);
+    [ds,task_arguments] = prepare_execution(dataset,settings,execution);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating bubbles detection measures...');
@@ -50,16 +50,12 @@ function [result,stopped] = run_bubbles_detection(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoothing_window)
+function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
 
     [t,n] = size(dataset.Returns);
 
     if (~isfield(dataset,'Prices') || ~isfield(dataset,'Capitalizations'))
         error('SystemicRisk:InvalidBubblesDetectionDataset','Bubbles Detection requires prices and capitalizations.');
-    end
-
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidBubblesDetectionDataset','The smoothing window must not exceed the number of observations.');
     end
 
     if (settings.CVMethod == "finite_sample")
@@ -88,7 +84,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
     ds = struct();
     ds.T = t;
     ds.N = n;
-    ds.Capitalizations = distress_data(dataset.Capitalizations,offsets);
+    ds.Capitalizations = dataset.Capitalizations;
     ds.ObservationIndices = cell(n,1);
     task_arguments = cell(n,1);
 
@@ -103,8 +99,8 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
         indices = (1:len).';
         p = dataset.Prices(indices,i);
 
-        if (any(~isfinite(p)) || any(p <= 0) || all(p == p(1)))
-            error('SystemicRisk:InvalidBubblesDetectionDataset','Firm %d requires finite, positive, nonconstant pre-default prices.',i);
+        if (all(p == p(1)))
+            error('SystemicRisk:InvalidBubblesDetectionDataset','Firm %d requires nonconstant pre-default prices.',i);
         end
 
         ds.ObservationIndices{i} = indices;

@@ -11,6 +11,7 @@ function setupOnce(test_case)
     project_root = fileparts(fileparts(test_directory));
     test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(project_root,'Functions','Utilities')));
     test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(project_root,'Functions','Validation')));
+    test_case.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(project_root,'Tests','Fixtures')));
 
 end
 
@@ -31,12 +32,24 @@ function test_minimal_dataset(test_case)
     verifyFalse(test_case,isfield(actual,'N'));
     verifyFalse(test_case,isfield(actual,'StateVariablesCount'));
 
-    % No estimator-specific minimum observation count or firm count.
-    dataset.Dates = dataset.Dates(1);
-    dataset.FirmNames = dataset.FirmNames(1);
-    dataset.Returns = NaN;
-    dataset.DefaultDates = dataset.Dates;
-    verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset));
+    verifyEqual(test_case,size(actual.Returns),[252 3]);
+
+end
+
+function test_minimum_dimensions(test_case)
+
+    dataset = minimal_dataset();
+    modified = dataset;
+    modified.Dates = modified.Dates(1:251);
+    modified.Returns = modified.Returns(1:251,:);
+    modified.IndexReturns = modified.IndexReturns(1:251);
+    verify_invalid(test_case,modified);
+
+    modified = dataset;
+    modified.FirmNames = modified.FirmNames(1:2);
+    modified.Returns = modified.Returns(:,1:2);
+    modified.DefaultDates = modified.DefaultDates(1:2);
+    verify_invalid(test_case,modified);
 
 end
 
@@ -74,27 +87,15 @@ end
 
 function test_full_dataset(test_case)
 
-    dataset = minimal_dataset();
-    dataset.IndexName = "Index";
-    dataset.IndexReturns = [0.01;0.02;-0.01];
-    dataset.Prices = ones(3);
-    dataset.Volumes = zeros(3);
-    dataset.Capitalizations = 10*ones(3);
-    dataset.RiskFreeRate = [-0.01;0;0.01];
-    dataset.CDS = zeros(3);
-    dataset.Assets = 10*ones(3);
-    dataset.Equity = 4*ones(3);
-    dataset.Liabilities = 6*ones(3);
-    dataset.SeparateAccounts = ones(3);
-    dataset.StateVariableNames = ["Rate","Spread"];
-    dataset.StateVariables = zeros(3,2);
-    dataset.InsolvencyDates = NaT(1,3);
-    dataset.Currency = "CHF";
-    dataset.Groups = struct('Names',["A";"B"],'ShortNames',["A";"B"],'Membership',[2 1 2]);
-    dataset.Crises = struct('Type',"events",'Names',"Event",'StartDates',dataset.Dates(2),'EndDates',dataset.Dates(2));
+    dataset = load_test_dataset();
     actual = load_source(test_case,dataset);
     verifyTrue(test_case,isequaln(actual,dataset));
+    verifyTrue(test_case,isequaln(load_dataset(test_case.TestData.Path,true),dataset));
     verifyEqual(test_case,numel(fieldnames(actual)),22);
+    verifyEqual(test_case,size(actual.Returns),[252 4]);
+    verifyEqual(test_case,actual.FirmNames,["AIG" "BAC" "JPM" "LEH"]);
+    verifyTrue(test_case,all(isnat(actual.DefaultDates)));
+    verifyTrue(test_case,all(isnat(actual.InsolvencyDates)));
 
 end
 
@@ -140,7 +141,9 @@ function test_dates(test_case)
     dates = dataset.Dates;
     zoned = dates;
     zoned.TimeZone = 'UTC';
-    invalid = {dates.',dates([2 1 3]),dates([1 1 3]),[dates(1);NaT;dates(3)],dates + hours(1),zoned,NaT(0,1),datenum(dates)}; %#ok<DATNM>
+    missing_dates = dates;
+    missing_dates(2) = NaT;
+    invalid = {dates.',dates([2 1 3:end]),dates([1 1 3:end]),missing_dates,dates + hours(1),zoned,NaT(0,1),datenum(dates)}; %#ok<DATNM>
 
     for i = 1:numel(invalid)
         dataset.Dates = invalid{i};
@@ -165,29 +168,41 @@ function test_returns(test_case)
 
     dataset = minimal_dataset();
     values = dataset.Returns;
-    invalid = {single(values),sparse(values),values + 1i,Inf(3),zeros(2,3),zeros(3,3,2),[],true(3)};
+    invalid = {single(values),sparse(values),values + 1i,Inf(size(values)),zeros(251,3),zeros(252,3,2),[],true(size(values))};
 
     for i = 1:numel(invalid)
         dataset.Returns = invalid{i};
         verify_invalid(test_case,dataset);
     end
 
-    dataset.Returns = NaN(3);
-    actual = load_source(test_case,dataset);
-    verifyTrue(test_case,isequaln(actual.Returns,dataset.Returns));
+    dataset = minimal_dataset();
+    dataset.Returns(1,1) = NaN;
+    verify_invalid(test_case,dataset);
+    dataset.Returns(:,1) = NaN;
+    verify_invalid(test_case,dataset);
+
+    dataset = minimal_dataset();
+    dataset.Returns(5:end,1) = NaN;
+    verify_invalid(test_case,dataset);
 
 end
 
 function test_distress_dates(test_case)
 
     dataset = minimal_dataset();
-    dataset.DefaultDates = [dataset.Dates(1),NaT,dataset.Dates(2)];
-    dataset.InsolvencyDates = [NaT,dataset.Dates(3),NaT];
-    actual = load_source(test_case,dataset);
-    verifyTrue(test_case,isequaln(actual,dataset));
-    verifyEqual(test_case,actual.Returns(3,1),dataset.Returns(3,1));
+    dataset.DefaultDates(1) = dataset.Dates(61);
+    dataset.InsolvencyDates = [NaT,dataset.Dates(61),NaT];
+    expected = dataset;
+    expected.Returns(61:end,1) = NaN;
+    verifyTrue(test_case,isequaln(load_source(test_case,dataset),expected));
 
-    invalid = {[dataset.Dates(1) - days(1),NaT,NaT], [dataset.Dates(2) + days(1),NaT,NaT], NaT(3,1), NaT(1,2)};
+    % A date inside the sample but not on the observation calendar is invalid.
+    gap = find(days(diff(dataset.Dates)) > 1,1);
+    assertNotEmpty(test_case,gap);
+    missing_date = dataset.Dates(gap) + days(1);
+    invalid = {[dataset.Dates(1) - days(1),NaT,NaT], [dataset.Dates(end) + days(1),NaT,NaT], ...
+        [missing_date,NaT,NaT], [dataset.Dates(60),NaT,NaT], ...
+        [dataset.Dates(61),dataset.Dates(62),NaT], NaT(3,1), NaT(1,2)};
 
     for i = 1:numel(invalid)
         modified = dataset;
@@ -200,14 +215,88 @@ function test_distress_dates(test_case)
 
 end
 
+function test_distress_concentration(test_case)
+
+    % Five firms distinguish the approved ceiling rule from a floor rule.
+    dataset = minimal_dataset();
+    dataset.FirmNames = [dataset.FirmNames "D" "E"];
+    dataset.Returns = [dataset.Returns dataset.Returns(:,1:2)];
+    dataset.DefaultDates = [dataset.Dates(61) dataset.Dates(62) NaT(1,3)];
+    dataset.InsolvencyDates = [NaT(1,2) dataset.Dates(61) dataset.Dates(62) NaT];
+    expected = dataset;
+    expected.Returns(61:end,1) = NaN;
+    expected.Returns(62:end,2) = NaN;
+    verifyTrue(test_case,isequaln(load_source(test_case,dataset),expected));
+
+    modified = dataset;
+    modified.DefaultDates(3) = dataset.Dates(63);
+    verify_invalid(test_case,modified);
+    modified = dataset;
+    modified.InsolvencyDates(5) = dataset.Dates(63);
+    verify_invalid(test_case,modified);
+
+    dataset = load_test_dataset();
+    dataset.DefaultDates(1:2) = dataset.Dates(61:62).';
+    verify_invalid(test_case,dataset);
+    dataset = load_test_dataset();
+    dataset.InsolvencyDates(1:2) = dataset.Dates(61:62).';
+    verify_invalid(test_case,dataset);
+
+end
+
+function test_default_masking(test_case)
+
+    dataset = load_test_dataset();
+    dataset.DefaultDates(4) = dataset.Dates(61);
+    dataset.InsolvencyDates(2) = dataset.Dates(61);
+    fields = {'Returns','Prices','Volumes','Capitalizations','CDS','Assets','Equity','Liabilities','SeparateAccounts'};
+    expected = dataset;
+
+    for i = 1:numel(fields)
+        field = fields{i};
+        values = expected.(field);
+        values(61:end,4) = NaN;
+        expected.(field) = values;
+    end
+
+    actual = load_source(test_case,dataset);
+    verifyTrue(test_case,isequaln(actual,expected));
+    verifyError(test_case,@()load_dataset(test_case.TestData.Path,true),'SystemicRisk:InvalidDatasetValue');
+    verifyTrue(test_case,isequaln(load_source(test_case,actual),actual));
+    verifyTrue(test_case,isequaln(load_dataset(test_case.TestData.Path,true),actual));
+
+    % Partially masked inputs are accepted and normalized as well.
+    modified = dataset;
+    modified.Returns(62:end,4) = NaN;
+    verifyTrue(test_case,isequaln(load_source(test_case,modified),expected));
+
+    % A missing observation before the declared default is invalid even if
+    % the input was previously masked against a different distress date.
+    modified = actual;
+    modified.DefaultDates(4) = modified.Dates(62);
+    verify_invalid(test_case,modified);
+
+    % Insolvency alone does not permit missing observations.
+    modified = dataset;
+    modified.Returns(61,2) = NaN;
+    verify_invalid(test_case,modified);
+
+    % Financial domains are validated before applying default masking.
+    modified = dataset;
+    modified.Prices(61,4) = 0;
+    verify_invalid(test_case,modified);
+    modified = dataset;
+    modified.Returns(61,4) = Inf;
+    verify_invalid(test_case,modified);
+
+end
+
 function test_index_fields(test_case)
 
     dataset = minimal_dataset();
-    dataset.IndexName = "Benchmark";
-    verify_invalid(test_case,dataset);
-    dataset.IndexReturns = [0.1;0;-0.1];
+    verifyError(test_case,@()load_source(test_case,rmfield(dataset,'IndexName')),'SystemicRisk:MissingDatasetField');
+    verifyError(test_case,@()load_source(test_case,rmfield(dataset,'IndexReturns')),'SystemicRisk:MissingDatasetField');
     verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset));
-    verify_invalid(test_case,rmfield(dataset,'IndexName'));
     modified = dataset;
     modified.IndexName = 'Benchmark';
     verify_invalid(test_case,modified);
@@ -222,7 +311,8 @@ end
 function test_risk_free_rate(test_case)
 
     dataset = minimal_dataset();
-    dataset.RiskFreeRate = [-0.01;0;0.03];
+    dataset.RiskFreeRate = zeros(252,1);
+    dataset.RiskFreeRate(1:3) = [-0.01;0;0.03];
     actual = load_source(test_case,dataset);
     verifyEqual(test_case,actual.RiskFreeRate,dataset.RiskFreeRate);
     dataset.RiskFreeRate(1) = NaN;
@@ -241,16 +331,18 @@ function test_financial_domains(test_case)
     for i = 1:numel(fields)
         field = fields{i};
         dataset = base;
-        values = ones(3);
-        values(1) = NaN;
+        values = ones(252,3);
         dataset.(field) = values;
         verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset),field);
+        values(1) = NaN;
+        dataset.(field) = values;
+        verify_invalid(test_case,dataset);
         values(1) = Inf;
         dataset.(field) = values;
         verify_invalid(test_case,dataset);
         dataset.(field) = [];
         verify_invalid(test_case,dataset);
-        dataset.(field) = -ones(3);
+        dataset.(field) = -ones(252,3);
 
         if (strcmp(field,'Equity'))
             verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset));
@@ -258,7 +350,7 @@ function test_financial_domains(test_case)
             verify_invalid(test_case,dataset);
         end
 
-        dataset.(field) = zeros(3);
+        dataset.(field) = zeros(252,3);
 
         if (strcmp(field,'Prices'))
             verify_invalid(test_case,dataset);
@@ -268,7 +360,7 @@ function test_financial_domains(test_case)
     end
 
     dataset = minimal_dataset();
-    dataset.CDS = zeros(3);
+    dataset.CDS = zeros(252,3);
     verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset));
 
 end
@@ -280,11 +372,11 @@ function test_currency(test_case)
 
     for i = 1:numel(monetary)
         modified = dataset;
-        modified.(monetary{i}) = ones(3);
+        modified.(monetary{i}) = ones(252,3);
         verifyError(test_case,@()load_source(test_case,modified),'SystemicRisk:MissingDatasetField',monetary{i});
     end
 
-    dataset.Prices = ones(3);
+    dataset.Prices = ones(252,3);
     valid = ["CHF","EUR","USD","DEM"];
 
     for i = 1:numel(valid)
@@ -307,7 +399,7 @@ function test_state_variables(test_case)
     dataset = minimal_dataset();
     dataset.StateVariableNames = ["Rate","Spread"];
     verify_invalid(test_case,dataset);
-    dataset.StateVariables = [0 1; 2 3; -1 0];
+    dataset.StateVariables = repmat([0 1; 2 3; -1 0],84,1);
     verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset));
     verify_invalid(test_case,rmfield(dataset,'StateVariableNames'));
     modified = dataset;
@@ -316,10 +408,10 @@ function test_state_variables(test_case)
     modified = dataset;
     modified.StateVariables(1) = NaN;
     verify_invalid(test_case,modified);
-    modified.StateVariables = zeros(3,1);
+    modified.StateVariables = zeros(252,1);
     verify_invalid(test_case,modified);
     modified.StateVariableNames = strings(1,0);
-    modified.StateVariables = zeros(3,0);
+    modified.StateVariables = zeros(252,0);
     verify_invalid(test_case,modified);
 
 end
@@ -362,7 +454,12 @@ function test_crisis_events(test_case)
     modified.Crises.EndDates(1) = dates(2);
     verify_invalid(test_case,modified);
     modified = dataset;
-    modified.Crises.StartDates(1) = dates(2) + days(1);
+    modified.Crises.StartDates(1) = dates(1) - days(1);
+    modified.Crises.EndDates(1) = modified.Crises.StartDates(1);
+    verify_invalid(test_case,modified);
+    gap = find(days(diff(dates)) > 1,1);
+    assertNotEmpty(test_case,gap);
+    modified.Crises.StartDates(1) = dates(gap) + days(1);
     modified.Crises.EndDates(1) = modified.Crises.StartDates(1);
     verify_invalid(test_case,modified);
     modified = dataset;
@@ -377,13 +474,18 @@ function test_crisis_ranges(test_case)
 
     dataset = minimal_dataset();
     dates = dataset.Dates;
-    dataset.Crises = struct('Type',"ranges",'Names',["Range A";"Range B"],'StartDates',[dates(1)-days(5);dates(2)],'EndDates',[dates(2);dates(3)+days(5)]);
+    dataset.Crises = struct('Type',"ranges",'Names',["Range A";"Range B"],'StartDates',[dates(1)-days(5);dates(2)],'EndDates',[dates(2);dates(end)+days(5)]);
     % Overlap, partial out-of-sample ranges and coverage of the full sample
     % are all valid. Preserve the original endpoints.
     verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset));
     modified = dataset;
-    modified.Crises.StartDates(1) = dates(2) + days(1);
-    modified.Crises.EndDates(1) = dates(3) - days(1);
+    modified.Crises.StartDates(1) = dates(1) - days(5);
+    modified.Crises.EndDates(1) = dates(1) - days(1);
+    verify_invalid(test_case,modified);
+    gap = find(days(diff(dates)) > 1,1);
+    assertNotEmpty(test_case,gap);
+    modified.Crises.StartDates(1) = dates(gap) + days(1);
+    modified.Crises.EndDates(1) = dates(gap+1) - days(1);
     verify_invalid(test_case,modified);
     modified = dataset;
     modified.Crises.StartDates(1) = dates(3);
@@ -402,7 +504,7 @@ function test_balance_sheet_combinations(test_case)
     base = minimal_dataset();
     base.Currency = "USD";
     fields = {'Assets','Equity','Liabilities'};
-    values = {10*ones(3),-2*ones(3),12*ones(3)};
+    values = {10*ones(252,3),-2*ones(252,3),12*ones(252,3)};
 
     for mask = 0:7
         supplied = logical(bitget(mask,1:3));
@@ -429,27 +531,28 @@ function test_balance_sheet_reconstruction(test_case)
 
     dataset = minimal_dataset();
     dataset.Currency = "USD";
-    dataset.Assets = 10*ones(3);
-    dataset.Equity = 4*ones(3);
-    dataset.Liabilities = 6*ones(3);
+    dataset.Assets = 10*ones(252,3);
+    dataset.Equity = 4*ones(252,3);
+    dataset.Liabilities = 6*ones(252,3);
     dataset.Assets(1) = NaN;
     dataset.Equity(2) = NaN;
     dataset.Liabilities(3) = NaN;
-    dataset.Assets(4) = NaN;
-    dataset.Equity(4) = NaN;
     actual = load_source(test_case,dataset);
     verifyEqual(test_case,actual.Assets(1),10);
     verifyEqual(test_case,actual.Equity(2),4);
     verifyEqual(test_case,actual.Liabilities(3),6);
-    verifyTrue(test_case,isnan(actual.Assets(4)) && isnan(actual.Equity(4)));
-    verifyEqual(test_case,actual.Liabilities(4),6);
+    verifyError(test_case,@()load_dataset(test_case.TestData.Path,true),'SystemicRisk:InvalidDatasetValue');
     verifyTrue(test_case,isequaln(load_source(test_case,actual),actual));
+    verifyTrue(test_case,isequaln(load_dataset(test_case.TestData.Path,true),actual));
 
-    dataset = rmfield(dataset,'Liabilities');
-    dataset.Assets(:) = NaN;
-    actual = load_source(test_case,dataset);
-    verifyFalse(test_case,isfield(actual,'Liabilities'));
-    verifyTrue(test_case,isfield(actual,'Assets'));
+    modified = dataset;
+    modified.Assets(4) = NaN;
+    modified.Equity(4) = NaN;
+    verify_invalid(test_case,modified);
+
+    modified = rmfield(dataset,'Liabilities');
+    modified.Assets(:) = NaN;
+    verify_invalid(test_case,modified);
 
 end
 
@@ -457,25 +560,25 @@ function test_balance_sheet_tolerance(test_case)
 
     dataset = minimal_dataset();
     dataset.Currency = "USD";
-    dataset.Assets = 0.3*ones(3);
-    dataset.Equity = 0.1*ones(3);
-    dataset.Liabilities = 0.2*ones(3);
+    dataset.Assets = 0.3*ones(252,3);
+    dataset.Equity = 0.1*ones(252,3);
+    dataset.Liabilities = 0.2*ones(252,3);
     % Floating-point representation error is accepted, not overwritten.
     verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset));
     dataset.Assets(1) = 0.31;
     verify_invalid(test_case,dataset);
 
-    dataset.Assets = ones(3);
-    dataset.Equity = zeros(3);
-    dataset.Liabilities = ones(3);
+    dataset.Assets = ones(252,3);
+    dataset.Equity = zeros(252,3);
+    dataset.Liabilities = ones(252,3);
     dataset.Liabilities(1) = 1 + 4 * eps(1);
     verifyTrue(test_case,isequaln(load_source(test_case,dataset),dataset));
     dataset.Liabilities(1) = 1 + 16 * eps(1);
     verify_invalid(test_case,dataset);
 
-    dataset.Assets = 1e-20*ones(3);
-    dataset.Equity = zeros(3);
-    dataset.Liabilities = 2e-20*ones(3);
+    dataset.Assets = 1e-20*ones(252,3);
+    dataset.Equity = zeros(252,3);
+    dataset.Liabilities = 2e-20*ones(252,3);
     verify_invalid(test_case,dataset);
 
 end
@@ -484,15 +587,15 @@ function test_invalid_balance_sheet_derivation(test_case)
 
     dataset = minimal_dataset();
     dataset.Currency = "USD";
-    dataset.Assets = ones(3);
-    dataset.Equity = 2*ones(3);
+    dataset.Assets = ones(252,3);
+    dataset.Equity = 2*ones(252,3);
     verify_invalid(test_case,dataset); % Negative derived liabilities.
     dataset = rmfield(dataset,'Assets');
-    dataset.Equity = -2*ones(3);
-    dataset.Liabilities = ones(3);
+    dataset.Equity = -2*ones(252,3);
+    dataset.Liabilities = ones(252,3);
     verify_invalid(test_case,dataset); % Negative derived assets.
-    dataset.Equity = realmax*ones(3);
-    dataset.Liabilities = realmax*ones(3);
+    dataset.Equity = realmax*ones(252,3);
+    dataset.Liabilities = realmax*ones(252,3);
     verify_invalid(test_case,dataset); % Overflow in derived assets.
 
 end
@@ -501,10 +604,12 @@ function test_source_not_modified(test_case)
 
     dataset = minimal_dataset();
     dataset.Currency = "USD";
-    dataset.Assets = 10*ones(3);
-    dataset.Equity = 4*ones(3);
+    dataset.Assets = 10*ones(252,3);
+    dataset.Equity = 4*ones(252,3);
+    dataset.DefaultDates(3) = dataset.Dates(61);
     actual = load_source(test_case,dataset);
     verifyTrue(test_case,isfield(actual,'Liabilities'));
+    verifyTrue(test_case,all(isnan(actual.Returns(61:end,3))));
     saved = load(test_case.TestData.Path,'dataset');
     verifyTrue(test_case,isequaln(saved.dataset,dataset));
 
@@ -512,12 +617,15 @@ end
 
 function dataset = minimal_dataset()
 
+    source = load_test_dataset();
     dataset = struct();
-    dataset.SchemaVersion = 1;
-    dataset.Dates = datetime(2024,1,[4;5;8]);
-    dataset.FirmNames = ["Firm A","Firm B","Firm C"];
-    dataset.Returns = [0.01 0.02 -0.01; NaN -0.03 0.02; 0.02 0.01 0];
-    dataset.DefaultDates = NaT(1,3);
+    dataset.SchemaVersion = source.SchemaVersion;
+    dataset.Dates = source.Dates;
+    dataset.FirmNames = source.FirmNames(1:3);
+    dataset.Returns = source.Returns(:,1:3);
+    dataset.DefaultDates = source.DefaultDates(1:3);
+    dataset.IndexName = source.IndexName;
+    dataset.IndexReturns = source.IndexReturns;
 
 end
 

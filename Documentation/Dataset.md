@@ -10,7 +10,9 @@ Throughout this document:
 * `G` denotes the number of groups (if provided);
 * `C` denotes the number of crises (if provided).
 
-All applicable dimensions must be positive integers.
+All applicable dimensions must be positive integers.\
+`T` must be greater than or equal to `252`.\
+`N` must be greater than or equal to `3`.
 
 ## 1. General Requirements
 
@@ -20,7 +22,8 @@ All applicable dimensions must be positive integers.
 * Unknown fields are invalid.
 * Unavailable optional fields must be omitted rather than supplied as empty arrays.
 * Numeric arrays must be dense, real-valued and of type `double`.
-* Infinities are invalid; `NaN` is permitted in firm-specific financial matrices to represent missing observations.
+* Infinities are always invalid.
+* Firm-specific financial matrices must be complete before default; `NaN` is permitted from default onwards.
 * Date arrays must be unzoned `datetime` arrays; non-missing dates must be at midnight (`00:00:00`).
 * Strings must be non-missing, non-empty and trimmed.
 
@@ -41,13 +44,13 @@ All applicable dimensions must be positive integers.
 | `FirmNames`     | `string`   | 1 × N  | Unique firm identifiers (case-insensitive).              |
 | `Returns`       | `double`   | T × N  | Natural logarithmic returns in decimals.                 |
 | `DefaultDates`  | `datetime` | 1 × N  | Default date of each firm; `NaT` otherwise.              |
+| `IndexName`     | `string`   | Scalar | Benchmark identifier.                                    |
+| `IndexReturns`  | `double`   | T × 1  | Finite benchmark log returns in decimals.                |
 
 ### Optional
 
 | Name                 | Type       | Size   | Description                                                        |
 | -------------------- | ---------- | ------ | ------------------------------------------------------------------ |
-| `IndexName`          | `string`   | Scalar | Benchmark identifier.                                              |
-| `IndexReturns`       | `double`   | T × 1  | Finite benchmark log returns in decimals.                          |
 | `Prices`             | `double`   | T × N  | Share prices in currency units per share; positive.                |
 | `Volumes`            | `double`   | T × N  | Daily monetary traded value, not share count; non-negative.        |
 | `Capitalizations`    | `double`   | T × N  | Market value of equity; nonnegative.                               |
@@ -66,7 +69,6 @@ All applicable dimensions must be positive integers.
 
 ### Field Dependencies
 
-* `IndexName` and `IndexReturns` must be supplied together.
 * `StateVariableNames` and `StateVariables` must be supplied together.
 * `Currency` must be supplied if any of `Prices`, `Volumes`, `Capitalizations`, `Assets`, `Equity`, `Liabilities` or `SeparateAccounts` is supplied.
 * `Currency` accepts both current and historical ISO 4217 monetary codes; `XXX` indicates an unknown currency.
@@ -90,15 +92,13 @@ The following table describes the behavior for each combination of supplied fiel
 * When all three fields are supplied, missing observations are reconstructed wherever the other two values are available.
 * Complete observations must satisfy the accounting identity `Assets = Liabilities + Equity` within numerical tolerance.
 * Derived and reconstructed values must comply with their respective field constraints.
-* Observations that cannot be derived or reconstructed remain `NaN`.
-* A derived field containing only `NaN` values is considered unavailable.
 
 ### Distress Dates
 
 * Non-missing default and insolvency dates must match entries in `Dates`.
 * `NaT` must be used if no corresponding distress date is known within the sample.
-* Financial observations may be supplied before, on and after distress dates.
-* Observation exclusion is handled by individual measure families.
+* At least `60` observations must precede each default or insolvency date.
+* The number of defaulted firms and the number of insolvent firms must each be at most `ceil(N * 0.25)`.
 
 ## 3. Groups (Optional)
 
@@ -132,7 +132,7 @@ dataset.Groups.Membership = [1 1 2 3 2 3];
 
 ## 5. Example
 
-Given prepared `dates`, `firm_names` and `returns`, with no known defaults:
+Given prepared `dates`, `firm_names`, `returns`, `index_name` and `index_returns`, with no known defaults:
 
 ```matlab
 dataset = struct();
@@ -141,6 +141,8 @@ dataset.Dates = dates;
 dataset.FirmNames = firm_names;
 dataset.Returns = returns;
 dataset.DefaultDates = NaT(1,size(returns,2));
+dataset.IndexName = index_name;
+dataset.IndexReturns = index_returns;
 
 save("Datasets/prepared_dataset.mat","dataset");
 ```

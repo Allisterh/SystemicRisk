@@ -11,7 +11,7 @@
 %
 % [NOTES]
 % The legacy rolling windows, estimators and aggregate network are retained.
-% Default masking and group permutations are confined to the local working data.
+% Group permutations are confined to the local working data.
 % All firm-indexed outputs retain the canonical dataset order.
 % A single supplied group has no intergroup connections; absent groups yield NaN.
 
@@ -25,7 +25,7 @@ function [result,stopped] = run_connectedness(dataset,configuration,pool)
 
     settings = configuration.Measures.Connectedness;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow);
+    [ds,task_arguments] = prepare_execution(dataset,settings);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating connectedness measures...');
@@ -52,20 +52,15 @@ function [result,stopped] = run_connectedness(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window)
+function [ds,task_arguments] = prepare_execution(dataset,settings)
 
     [t,n] = size(dataset.Returns);
 
-    if (n < 2 || t <= settings.WindowLength)
-        error('SystemicRisk:InvalidConnectednessDataset','The legacy Connectedness runner requires at least two firms and more observations than its rolling window length.');
+    if (t <= settings.WindowLength)
+        error('SystemicRisk:InvalidConnectednessDataset','The legacy Connectedness runner requires more observations than its rolling window length.');
     end
 
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidConnectednessDataset','The smoothing window must not exceed the number of observations.');
-    end
-
-    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
-    returns = distress_data(dataset.Returns,offsets);
+    returns = dataset.Returns;
     windows = extract_rolling_windows(returns,settings.WindowLength);
     observation_indices = extract_rolling_windows((1:t).',settings.WindowLength);
 

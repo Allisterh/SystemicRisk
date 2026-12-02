@@ -2,6 +2,7 @@
 %
 % [INPUT]
 % dataset_path = A string scalar representing the MAT file path.
+% require_preprocessed = Require an already preprocessed dataset (optional, default=false).
 %
 % [OUTPUT]
 % dataset = A scalar structure representing a canonical SystemicRisk dataset.
@@ -9,13 +10,17 @@
 % [NOTES]
 % Relative paths are resolved against the current directory. Only trusted
 % MAT files should be loaded. The source file is not modified. Unavailable
-% optional fields remain absent. No measure-specific checks are performed.
+% optional fields remain absent. Accounting reconstruction and default masking
+% are applied centrally. No measure-specific checks are performed.
 
-function dataset = load_dataset(dataset_path)
+function dataset = load_dataset(dataset_path,require_preprocessed)
 
     arguments
         dataset_path {must_be_dataset_path}
+        require_preprocessed = false
     end
+
+    validateattributes(require_preprocessed,{'logical'},{'scalar'});
 
     try
         dataset_path = resolve_path(dataset_path,string(pwd()));
@@ -51,6 +56,10 @@ function dataset = load_dataset(dataset_path)
 
     try
         dataset = validate_dataset(contents.dataset);
+
+        if (require_preprocessed && ~isequaln(dataset,contents.dataset))
+            error('SystemicRisk:InvalidDatasetValue','The archived dataset must already be preprocessed.');
+        end
     catch exception
         switch exception.identifier
             case 'SystemicRisk:InvalidValue'
@@ -84,9 +93,9 @@ end
 
 function dataset = validate_dataset(dataset)
 
-    required = {'SchemaVersion','Dates','FirmNames','Returns','DefaultDates'};
+    required = {'SchemaVersion','Dates','FirmNames','Returns','DefaultDates','IndexName','IndexReturns'};
     optional = {
-        'IndexName' 'IndexReturns' 'Prices' 'Volumes' 'Capitalizations' ...
+        'Prices' 'Volumes' 'Capitalizations' ...
         'RiskFreeRate' 'CDS' 'Assets' 'Equity' 'Liabilities' 'SeparateAccounts' ...
         'StateVariableNames' 'StateVariables' 'InsolvencyDates' 'Currency' 'Groups' 'Crises'
     };
@@ -96,6 +105,10 @@ function dataset = validate_dataset(dataset)
 
     t = size(dataset.Dates,1);
     n = size(dataset.FirmNames,2);
+
+    if (t < 252 || n < 3)
+        invalid_value('dataset','at least 252 observations and 3 firms are required');
+    end
 
     dataset.Dates = validate_datetime_array(dataset.Dates,'dataset.Dates',[t 1],false);
     dataset.FirmNames = validate_string_array(dataset.FirmNames,'dataset.FirmNames',[1 n]);
@@ -113,10 +126,6 @@ function dataset = validate_dataset(dataset)
 
     %% OPTIONAL FIELDS
 
-    if (isfield(dataset,'IndexName') ~= isfield(dataset,'IndexReturns'))
-        invalid_value('dataset','IndexName and IndexReturns must be supplied together');
-    end
-
     if (isfield(dataset,'StateVariableNames') ~= isfield(dataset,'StateVariables'))
         invalid_value('dataset','StateVariableNames and StateVariables must be supplied together');
     end
@@ -131,10 +140,8 @@ function dataset = validate_dataset(dataset)
         dataset.Currency = validate_currency(dataset.Currency);
     end
 
-    if (isfield(dataset,'IndexName'))
-        dataset.IndexName = validate_string_array(dataset.IndexName,'dataset.IndexName',[1 1]);
-        dataset.IndexReturns = validate_numeric_array(dataset.IndexReturns,'dataset.IndexReturns',[t 1],-Inf,Inf,false,false,false,false);
-    end
+    dataset.IndexName = validate_string_array(dataset.IndexName,'dataset.IndexName',[1 1]);
+    dataset.IndexReturns = validate_numeric_array(dataset.IndexReturns,'dataset.IndexReturns',[t 1],-Inf,Inf,false,false,false,false);
 
     if (isfield(dataset,'RiskFreeRate'))
         dataset.RiskFreeRate = validate_numeric_array(dataset.RiskFreeRate,'dataset.RiskFreeRate',[t 1],-Inf,Inf,false,false,false,false);
@@ -185,14 +192,51 @@ function dataset = validate_dataset(dataset)
 
     dataset = reconstruct_balance_sheet(dataset,t,n);
 
+    % Every supplied or derived financial series is complete before default.
+    % Default masking is inclusive and does not apply to insolvency alone.
+    masked = false(t,n);
+    [present,offsets] = ismember(dataset.DefaultDates,dataset.Dates);
+
+    for i = find(present)
+        masked(offsets(i):end,i) = true;
+    end
+
+    fields = [{'Returns'} financial(:,1).'];
+
+    for i = 1:numel(fields)
+        field = fields{i};
+
+        if (isfield(dataset,field))
+            values = dataset.(field);
+
+            if (any(isnan(values(~masked))))
+                invalid_value(['dataset.' field],'observations before default must be complete');
+            end
+
+            values(masked) = NaN;
+            dataset.(field) = values;
+        end
+    end
+
 end
 
 function dates = validate_distress_dates(dates,path,observations,n)
 
     dates = validate_datetime_array(dates,path,[1 n],true);
 
-    if (~all(ismember(dates(~isnat(dates)),observations)))
+    observed = dates(~isnat(dates));
+    [present,offsets] = ismember(observed,observations);
+
+    if (~all(present))
         invalid_value(path,'non-missing distress dates must match observation dates');
+    end
+
+    if (any(offsets < 61))
+        invalid_value(path,'at least 60 observations must precede each distress date');
+    end
+
+    if (numel(observed) > ceil(n * 0.25))
+        invalid_value(path,'the number of distressed firms must not exceed ceil(N * 0.25)');
     end
 
 end

@@ -24,7 +24,7 @@ function [result,stopped] = run_regime_switching(dataset,configuration,pool)
 
     settings = configuration.Measures.RegimeSwitching;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow);
+    [ds,task_arguments] = prepare_execution(dataset,settings);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating regime-switching measures...');
@@ -51,19 +51,11 @@ function [result,stopped] = run_regime_switching(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window)
+function [ds,task_arguments] = prepare_execution(dataset,settings)
 
     [t,n] = size(dataset.Returns);
     states = 2:4;
     states = states([settings.TwoStates settings.ThreeStates settings.FourStates]);
-
-    if (isempty(states))
-        error('SystemicRisk:InvalidRegimeSwitchingDataset','At least one regime-switching state count must be selected.');
-    end
-
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidRegimeSwitchingDataset','The smoothing window must not exceed the number of observations.');
-    end
 
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
     sample_lengths = repmat(t,1,n);
@@ -81,8 +73,8 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_wind
         indices = (1:sample_lengths(i)).';
         r = dataset.Returns(indices,i);
 
-        if (numel(r) < 2 || any(~isfinite(r)) || var(r) <= 0)
-            error('SystemicRisk:InvalidRegimeSwitchingDataset','Firm %d requires a finite, nonconstant pre-default sample with at least two observations.',i);
+        if (var(r) <= 0)
+            error('SystemicRisk:InvalidRegimeSwitchingDataset','Firm %d requires a nonconstant pre-default sample.',i);
         end
 
         ds.ObservationIndices{i} = indices;

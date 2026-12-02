@@ -24,8 +24,6 @@ function analyze_spillover_result(result,dataset,settings,smoothing_window)
         ds.FEVD = 'O';
     end
 
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
-
     safe_plot(@(id)plot_index(ds,id,smoothing_window));
     safe_plot(@(id)plot_spillovers(ds,id,smoothing_window));
     safe_plot(@(id)plot_sequence(ds,id,smoothing_window));

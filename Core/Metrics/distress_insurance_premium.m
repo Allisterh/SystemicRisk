@@ -78,6 +78,7 @@ function b = estimate_factor_loadings(r,f)
 
     rho = corr(r);
     f0 = eye(size(rho,1)) * 0.2;
+    delta_min = 0.005;
 
     count = 0;
     error = 0.8;
@@ -88,9 +89,13 @@ function b = estimate_factor_loadings(r,f)
         [~,sort_indices] = sort(d,'descend');
         sort_indices = sort_indices(1:f);
 
-        d = diag(d(sort_indices));
+        d = diag(max(d(sort_indices),0));
         v = v(:,sort_indices);
         b = v * sqrt(d);
+
+        h = sum(b.^2,2);
+        indices = h > (1 - delta_min);
+        b(indices,:) = b(indices,:) .* sqrt((1 - delta_min) ./ h(indices));
 
         f1 = diag(1 - diag(b * b.'));
         delta = f1 - f0;

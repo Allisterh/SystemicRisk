@@ -23,7 +23,7 @@ function [result,stopped] = run_liquidity(dataset,configuration,pool)
 
     settings = configuration.Measures.Liquidity;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,execution,configuration.Analysis.SmoothingWindow);
+    [ds,task_arguments] = prepare_execution(dataset,settings,execution);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating liquidity measures...');
@@ -50,7 +50,7 @@ function [result,stopped] = run_liquidity(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoothing_window)
+function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
 
     [t,n] = size(dataset.Returns);
 
@@ -58,17 +58,9 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
         error('SystemicRisk:InvalidLiquidityDataset','Liquidity requires prices, volumes and capitalizations.');
     end
 
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidLiquidityDataset','The smoothing window must not exceed the number of observations.');
-    end
-
     bwl = settings.LongWindowLength;
     bwm = settings.MediumWindowLength;
     bws = settings.ShortWindowLength;
-
-    if (bwl < 2 * bwm || bwm < 2 * bws)
-        error('SystemicRisk:InvalidLiquidityDataset','The long and medium windows must be at least twice the next shorter window.');
-    end
 
     switch (settings.MEMType)
         case "baseline"
@@ -79,8 +71,6 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
             mem = 'P';
         case "spline"
             mem = 'S';
-        otherwise
-            error('SystemicRisk:InvalidLiquidityDataset','Unsupported MEM type.');
     end
 
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
@@ -89,8 +79,8 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
     sample_lengths(present) = offsets(present) - 1;
 
     p = dataset.Prices;
-    r = distress_data(dataset.Returns,offsets);
-    v = distress_data(dataset.Volumes,offsets);
+    r = dataset.Returns;
+    v = dataset.Volumes;
     cp = dataset.Capitalizations;
     sv = [];
 
@@ -116,7 +106,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
     ds.N = n;
     ds.CI = ~isempty(sv);
     ds.MEM = mem;
-    ds.Capitalizations = distress_data(cp,offsets);
+    ds.Capitalizations = cp;
     ds.ObservationIndices = cell(n,1);
     task_arguments = cell(n,1);
 
@@ -133,10 +123,6 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
         v_i = v(indices,i);
         cp_i = cp(indices,i);
 
-        if (any(~isfinite([p_i;r_i;v_i;cp_i])) || any(p_i <= 0) || any(v_i < 0) || any(cp_i < 0))
-            error('SystemicRisk:InvalidLiquidityDataset','Firm %d requires finite pre-default prices, returns, volumes and capitalizations.',i);
-        end
-
         input = mag .* (abs(r_i) ./ v_i);
 
         if (~any(isfinite(input) & input > 0))
@@ -147,10 +133,6 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution,smoo
 
         if (ds.CI)
             sv_i = sv(indices,:);
-
-            if (any(~isfinite(sv_i),'all'))
-                error('SystemicRisk:InvalidLiquidityDataset','State variables must be finite.');
-            end
         end
 
         ds.ObservationIndices{i} = indices;

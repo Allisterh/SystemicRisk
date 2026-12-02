@@ -29,8 +29,6 @@ function analyze_component_result(result,dataset,settings,smoothing_window)
         ds.PCAExplainedSums(i,:) = fliplr([cumsum([explained(1) explained(2) explained(3)]) 100]);
     end
 
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
-
     safe_plot(@(id)plot_catfin(ds,id,smoothing_window));
     safe_plot(@(id)plot_indicators_other(ds,id,smoothing_window));
     safe_plot(@(id)plot_pca(ds,id));

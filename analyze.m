@@ -26,6 +26,8 @@ if (configuration.Comparison.Analyze || configuration.Analysis.Dataset)
     error('SystemicRisk:UnsupportedAnalysis','Saved comparison and dataset analysis have not yet been migrated.');
 end
 
+validate_analysis_smoothing(configuration,dataset);
+
 for i = 1:numel(families)
     family = families(i);
 

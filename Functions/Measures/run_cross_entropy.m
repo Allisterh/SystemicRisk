@@ -24,7 +24,7 @@ function [result,stopped] = run_cross_entropy(dataset,configuration,pool)
 
     settings = configuration.Measures.CrossEntropy;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow);
+    [ds,task_arguments] = prepare_execution(dataset,settings);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating cross-entropy measures...');
@@ -51,31 +51,26 @@ function [result,stopped] = run_cross_entropy(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window)
+function [ds,task_arguments] = prepare_execution(dataset,settings)
 
     [t,n] = size(dataset.Returns);
     bw = settings.WindowLength;
 
-    if (~isfield(dataset,'CDS') || t <= bw || n < 2)
-        error('SystemicRisk:InvalidCrossEntropyDataset','Cross Entropy requires CDS spreads, at least two firms and more observations than its rolling window length.');
+    if (~isfield(dataset,'CDS') || t <= bw)
+        error('SystemicRisk:InvalidCrossEntropyDataset','Cross Entropy requires CDS spreads and more observations than its rolling window length.');
     end
 
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidCrossEntropyDataset','The smoothing window must not exceed the number of observations.');
-    end
-
-    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
-    r = distress_data(dataset.Returns,offsets);
-    cds = distress_data(dataset.CDS,offsets);
+    r = dataset.Returns;
+    cds = dataset.CDS;
     cp = [];
     lb = [];
 
     if (isfield(dataset,'Capitalizations'))
-        cp = distress_data(dataset.Capitalizations,offsets);
+        cp = dataset.Capitalizations;
     end
 
     if (isfield(dataset,'Liabilities'))
-        lb = distress_data(dataset.Liabilities,offsets);
+        lb = dataset.Liabilities;
     end
 
     if (settings.EntityType == "groups")

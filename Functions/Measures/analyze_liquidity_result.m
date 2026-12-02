@@ -41,7 +41,6 @@ function analyze_liquidity_result(result,dataset,settings,smoothing_window)
         ds.LabelsMeasures = {'HHLR' ['ILLIQ' mem_label] ['RIS' ris_label] 'TR' 'VR'};
     end
 
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
     ds.Averages = NaN(ds.T,numel(ds.LabelsMeasuresSimple));
 
     for i = 1:numel(ds.LabelsMeasuresSimple)

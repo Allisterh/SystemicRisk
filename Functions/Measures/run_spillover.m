@@ -11,7 +11,7 @@
 %
 % [NOTES]
 % The legacy rolling windows, variance decomposition and spline interpolation
-% are retained. Default masking is confined to the local working data.
+% are retained.
 % The result contains only family-specific outputs; execution metadata is assigned centrally.
 
 function [result,stopped] = run_spillover(dataset,configuration,pool)
@@ -24,7 +24,7 @@ function [result,stopped] = run_spillover(dataset,configuration,pool)
 
     settings = configuration.Measures.Spillover;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow,execution);
+    [ds,task_arguments] = prepare_execution(dataset,settings,execution);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating spillover measures...');
@@ -51,20 +51,16 @@ function [result,stopped] = run_spillover(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window,execution)
+function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
 
     [t,n] = size(dataset.Returns);
 
-    if (n < 2 || t <= settings.WindowLength)
-        error('SystemicRisk:InvalidSpilloverDataset','The legacy Spillover runner requires at least two firms and more observations than its rolling window length.');
-    end
-
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidSpilloverDataset','The smoothing window must not exceed the number of observations.');
+    if (t <= settings.WindowLength)
+        error('SystemicRisk:InvalidSpilloverDataset','The legacy Spillover runner requires more observations than its rolling window length.');
     end
 
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
-    returns = distress_data(dataset.Returns,offsets);
+    returns = dataset.Returns;
     indices = unique([1:settings.WindowStep:t t]);
     windows = extract_rolling_windows(returns,settings.WindowLength);
     observation_indices = extract_rolling_windows((1:t).',settings.WindowLength);

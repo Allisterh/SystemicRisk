@@ -13,7 +13,7 @@
 % [NOTES]
 % Migrated families execute sequentially with a shared execution identity and pool.
 % Each saved execution owns a new directory; existing directories are never reused.
-% Saved inputs are checked against the loaded inputs before computation.
+% The configuration is archived and checked; the preprocessed dataset is saved directly.
 % Cancellation preserves earlier completed family results; failure is rethrown.
 
 function [results,result_directory] = execute_measures(configuration,dataset,project_root,configuration_path)
@@ -47,6 +47,8 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
         error('SystemicRisk:UnsupportedExecution','Comparison and dataset analysis have not yet been migrated to the canonical workflow.');
     end
 
+    validate_analysis_smoothing(configuration,dataset);
+
     output = configuration.Output;
     settings = configuration.Execution;
     results = struct();
@@ -79,8 +81,10 @@ function [results,result_directory] = execute_measures(configuration,dataset,pro
                 error('SystemicRisk:ExecutionInputChanged','The archived configuration does not match the configuration loaded for execution.');
             end
 
-            copy_input(configuration.Dataset,fullfile(result_directory,'dataset.mat'));
-            archived_dataset = load_dataset(fullfile(result_directory,'dataset.mat'));
+            dataset_path = fullfile(result_directory,'dataset.mat');
+            save(dataset_path,'dataset','-v7.3');
+            contents = load(dataset_path,'-mat','dataset');
+            archived_dataset = contents.dataset;
 
             if (~isequaln(dataset,archived_dataset))
                 error('SystemicRisk:ExecutionInputChanged','The archived dataset does not match the dataset loaded for execution.');

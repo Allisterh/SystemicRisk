@@ -30,8 +30,6 @@ function analyze_connectedness_result(result,dataset,settings,smoothing_window)
 
     ds.LabelsCentralities = {'Betweenness Centrality' 'Closeness Centrality' 'Degree Centrality' 'Eigenvector Centrality' 'Katz Centrality' 'Clustering Coefficient'};
 
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
-
     safe_plot(@(id)plot_indicators(ds,id,smoothing_window));
     safe_plot(@(id)plot_network(ds,id));
     safe_plot(@(id)plot_adjacency_matrix(ds,id));

@@ -12,7 +12,7 @@
 % [NOTES]
 % Pairwise asymptotic dependence and firm-level FRM tasks use the shared executor.
 % The legacy lower-tail estimator, effective bandwidth expansion and FRM aggregation
-% are retained. Default masking is confined to the local working data.
+% are retained.
 % Execution metadata is assigned centrally.
 
 function [result,stopped] = run_tail_dependence(dataset,configuration,pool)
@@ -25,7 +25,7 @@ function [result,stopped] = run_tail_dependence(dataset,configuration,pool)
 
     settings = configuration.Measures.TailDependence;
     execution = configuration.Execution;
-    [ds,pair_arguments,frm_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow,execution);
+    [ds,pair_arguments,frm_arguments] = prepare_execution(dataset,settings,execution);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating tail dependence measures (step 1 of 2)...');
@@ -66,23 +66,19 @@ function [result,stopped] = run_tail_dependence(dataset,configuration,pool)
 
 end
 
-function [ds,pair_arguments,frm_arguments] = prepare_execution(dataset,settings,smoothing_window,execution)
+function [ds,pair_arguments,frm_arguments] = prepare_execution(dataset,settings,execution)
 
     [t,n] = size(dataset.Returns);
     bw = settings.WindowLength;
 
     % The legacy dependence estimator expands the bandwidth by at least two.
     % Its rolling-window loop requires the expanded bandwidth to be below T.
-    if (n < 2 || t <= 2 * bw)
-        error('SystemicRisk:InvalidTailDependenceDataset','The legacy Tail Dependence runner requires at least two firms and more than twice the configured window length in observations.');
-    end
-
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidTailDependenceDataset','The smoothing window must not exceed the number of observations.');
+    if (t <= 2 * bw)
+        error('SystemicRisk:InvalidTailDependenceDataset','The legacy Tail Dependence runner requires more than twice the configured window length in observations.');
     end
 
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
-    returns = distress_data(dataset.Returns,offsets);
+    returns = dataset.Returns;
 
     if (any(sum(isnan(returns),1) > round(t * 0.70,0)))
         error('SystemicRisk:InvalidTailDependenceDataset','Tail Dependence requires no more than 70%% missing observations in each return series.');
@@ -115,10 +111,6 @@ function [ds,pair_arguments,frm_arguments] = prepare_execution(dataset,settings,
         offset = sample_lengths(i);
         y = vars(1:offset,i);
         x = vars(1:offset,[1:i-1 i+1:end]);
-
-        if (any(~isfinite(y)))
-            error('SystemicRisk:InvalidTailDependenceDataset','Firm %d has missing or non-finite pre-default returns, which the legacy FRM estimator does not support.',i);
-        end
 
         frm_arguments{i} = {t,y,x,bw,settings.FRMQuantile,settings.FRMMaxSteps,execution.RandomSeed,i};
     end

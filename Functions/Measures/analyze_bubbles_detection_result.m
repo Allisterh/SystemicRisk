@@ -13,8 +13,7 @@ function analyze_bubbles_detection_result(result,dataset,settings,smoothing_wind
     ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
-    offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
-    ds.Prices = distress_data(dataset.Prices,offsets);
+    ds.Prices = dataset.Prices;
 
     if (settings.CVMethod == "finite_sample")
         cvm = 'FS';
@@ -29,7 +28,6 @@ function analyze_bubbles_detection_result(result,dataset,settings,smoothing_wind
     end
 
     ds.LabelsIndicators = {['BC' label] ['BCP' label]};
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
 
     safe_plot(@(id)plot_sequence(ds,id,smoothing_window));
     safe_plot(@(id)plot_indicators(ds,id,smoothing_window));

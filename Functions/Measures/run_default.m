@@ -23,7 +23,7 @@ function [result,stopped] = run_default(dataset,configuration,pool)
 
     settings = configuration.Measures.Default;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow);
+    [ds,task_arguments] = prepare_execution(dataset,settings);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating default measures (step 1 of 2)...');
@@ -70,7 +70,7 @@ function [result,stopped] = run_default(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window)
+function [ds,task_arguments] = prepare_execution(dataset,settings)
 
     [t,n] = size(dataset.Returns);
 
@@ -78,12 +78,8 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_wind
         error('SystemicRisk:InvalidDefaultDataset','Default requires capitalizations, CDS spreads, liabilities and risk-free rates.');
     end
 
-    if (n < 2 || t <= settings.WindowLength)
-        error('SystemicRisk:InvalidDefaultDataset','Default requires at least two firms and more observations than its rolling window length.');
-    end
-
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidDefaultDataset','The smoothing window must not exceed the number of observations.');
+    if (t <= settings.WindowLength)
+        error('SystemicRisk:InvalidDefaultDataset','Default requires more observations than its rolling window length.');
     end
 
     lst = settings.LongShortLiabilitiesRatio;
@@ -144,15 +140,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_wind
         len = default_lengths(i);
         len_scca = scca_lengths(i);
 
-        if (len_scca < 5)
-            error('SystemicRisk:InvalidDefaultDataset','Firm %d has insufficient pre-distress observations.',i);
-        end
-
         firm_data = [ds.Capitalizations(:,i) ds.CDS(:,i) ds.Liabilities(:,i)];
-
-        if (any(~isfinite(firm_data(1:len,[1 3])),'all') || any(~isfinite(firm_data(1:len_scca,2))))
-            error('SystemicRisk:InvalidDefaultDataset','Firm %d requires finite capitalization, liabilities and CDS inputs over the relevant pre-distress samples.',i);
-        end
 
         ds.FirmObservationIndices{i} = (1:len).';
         ds.SCCAObservationIndices{i} = (1:len_scca).';
@@ -217,7 +205,7 @@ function result = finalize_firms(ds,results)
         result.SCCACL(1:task.Offset2,i) = task.SCCACL;
     end
 
-    cp = distress_data(ds.Capitalizations,ds.Defaults);
+    cp = ds.Capitalizations;
     total = sum(cp,2,'omitnan');
     weights = cp ./ total;
     result.AverageD2D = sum(result.D2D .* weights,2,'omitnan');
@@ -227,7 +215,7 @@ function result = finalize_firms(ds,results)
 
     % Preserve the legacy aggregate balance sheet for portfolio KMV.
     cp = max(1e-6,sum(cp,2,'omitnan'));
-    lb = distress_data(ds.Liabilities,ds.Defaults);
+    lb = ds.Liabilities;
     lbs = lb .* ds.ST;
     lbl = ds.DT .* (lb .* (1 - ds.ST));
     db = max(1e-6,sum(lbs + lbl,2,'omitnan'));
@@ -240,9 +228,9 @@ end
 
 function task_arguments = prepare_systemic_tasks(ds,result,settings,seed)
 
-    r = distress_data(distress_data(ds.Returns,ds.Defaults),ds.Insolvencies);
-    cds = distress_data(distress_data(ds.CDS,ds.Defaults),ds.Insolvencies);
-    lb = distress_data(distress_data(ds.Liabilities,ds.Defaults),ds.Insolvencies);
+    r = distress_data(ds.Returns,ds.Insolvencies);
+    cds = distress_data(ds.CDS,ds.Insolvencies);
+    lb = distress_data(ds.Liabilities,ds.Insolvencies);
     cl = result.SCCACL;
     cl(isnan(cl)) = 0;
     task_arguments = cell(ds.T,1);

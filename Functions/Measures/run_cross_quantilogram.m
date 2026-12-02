@@ -56,10 +56,6 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
     [t,n] = size(dataset.Returns);
     lags = settings.MaxLag;
 
-    if (~isfield(dataset,'IndexReturns'))
-        error('SystemicRisk:InvalidCrossQuantilogramDataset','Cross Quantilogram requires benchmark index returns.');
-    end
-
     if (settings.ConfidenceMethod == "stationary_bootstrap")
         cim = 'SB';
         cis = settings.SignificanceLevelSB;
@@ -104,10 +100,6 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
 
         if (ds.PI)
             sv = dataset.StateVariables(indices,:);
-        end
-
-        if (any(~isfinite(r)) || any(~isfinite(idx)) || any(~isfinite(sv(:))))
-            error('SystemicRisk:InvalidCrossQuantilogramDataset','Firm %d has non-finite values in its pre-default sample.',i);
         end
 
         ds.ObservationIndices{i} = indices;

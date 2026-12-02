@@ -23,7 +23,7 @@ function [result,stopped] = run_cross_sectional(dataset,configuration,pool)
 
     settings = configuration.Measures.CrossSectional;
     execution = configuration.Execution;
-    [ds,task_arguments] = prepare_execution(dataset,settings,configuration.Analysis.SmoothingWindow);
+    [ds,task_arguments] = prepare_execution(dataset,settings);
 
     result = [];
     [bar,cleanup_bar] = open_family_progress(execution.ShowProgress,'Calculating cross-sectional measures...');
@@ -50,29 +50,21 @@ function [result,stopped] = run_cross_sectional(dataset,configuration,pool)
 
 end
 
-function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_window)
+function [ds,task_arguments] = prepare_execution(dataset,settings)
 
     [t,n] = size(dataset.Returns);
 
-    if (~all(isfield(dataset,{'IndexReturns','Capitalizations','Liabilities'})))
-        error('SystemicRisk:InvalidCrossSectionalDataset','Cross Sectional requires benchmark returns, capitalizations and liabilities.');
-    end
-
-    if (n < 2 || t < 5)
-        error('SystemicRisk:InvalidCrossSectionalDataset','Cross Sectional requires at least five observations and two firms.');
-    end
-
-    if (settings.Analyze && smoothing_window > t)
-        error('SystemicRisk:InvalidCrossSectionalDataset','The smoothing window must not exceed the number of observations.');
+    if (~all(isfield(dataset,{'Capitalizations','Liabilities'})))
+        error('SystemicRisk:InvalidCrossSectionalDataset','Cross Sectional requires capitalizations and liabilities.');
     end
 
     dates = datenum(dataset.Dates); %#ok<DATNM>
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
-    lb = distress_data(dataset.Liabilities,offsets);
+    lb = dataset.Liabilities;
     lbr = forward_roll_data(lb,dates,settings.LiabilityRollMonths);
 
     if (isfield(dataset,'SeparateAccounts'))
-        sa = distress_data(dataset.SeparateAccounts,offsets);
+        sa = dataset.SeparateAccounts;
         lb = lb - ((1 - settings.SeparateAccountsFraction) .* sa);
         sar = forward_roll_data(sa,dates,settings.LiabilityRollMonths);
         lbr = lbr - ((1 - settings.SeparateAccountsFraction) .* sar);
@@ -92,7 +84,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_wind
     ds.N = n;
     ds.TargetLiabilities = lb;
     ds.TargetLiabilitiesRolled = lbr;
-    ds.Capitalizations = distress_data(dataset.Capitalizations,offsets);
+    ds.Capitalizations = dataset.Capitalizations;
     ds.ObservationIndices = cell(n,1);
     task_arguments = cell(n,1);
     a = round(1 - settings.ConfidenceLevel,15);
@@ -100,7 +92,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_wind
     for i = 1:n
         len = sample_lengths(i);
 
-        if (len < max(5,size(sv,2) + 3))
+        if (len < size(sv,2) + 3)
             error('SystemicRisk:InvalidCrossSectionalDataset','Firm %d has insufficient pre-default observations.',i);
         end
 
@@ -115,8 +107,8 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,smoothing_wind
             sv_i = sv(indices,:);
         end
 
-        if (any(~isfinite([r_i cp_i lb_i lbr_i sv_i]),'all'))
-            error('SystemicRisk:InvalidCrossSectionalDataset','Firm %d requires finite pre-default inputs.',i);
+        if (any(~isfinite([lb_i lbr_i]),'all'))
+            error('SystemicRisk:InvalidCrossSectionalDataset','Firm %d requires finite pre-default target and rolled liabilities.',i);
         end
 
         if (any(cp_i(1:end-1) == 0) || any(lb_i(1:end-1) == 0))

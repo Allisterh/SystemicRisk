@@ -22,8 +22,6 @@ function analyze_tail_dependence_result(result,dataset,settings,smoothing_window
     ds.LabelsMeasures = {['FRM Lambdas' frm_label]};
     ds.LabelsIndicators = {['ACHI' am_label] ['ADR' am_label] ['FRM' frm_label]};
 
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
-
     safe_plot(@(id)plot_asymptotic_indicators(ds,id,smoothing_window));
     safe_plot(@(id)plot_frm_lambdas(ds,id,smoothing_window));
     safe_plot(@(id)plot_frm(ds,id,smoothing_window));

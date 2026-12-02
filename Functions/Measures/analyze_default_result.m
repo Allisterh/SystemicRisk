@@ -38,8 +38,6 @@ function analyze_default_result(result,dataset,settings,smoothing_window)
     ds.LabelsIndicators = {['AD2D' op_label] ['AD2C' d2c_label] ['PD2D' op_label] ['PD2C' d2c_label] ['DIP' dip_label] ['SCCA JES' scca_label]};
     ds.Indicators = [result.AverageD2D result.AverageD2C result.PortfolioD2D result.PortfolioD2C result.DIP result.SCCAJES];
 
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
-
     safe_plot(@(id)plot_distances(ds,id,smoothing_window));
     safe_plot(@(id)plot_sequence(ds,'D2D',id,smoothing_window));
     safe_plot(@(id)plot_sequence(ds,'D2C',id,smoothing_window));

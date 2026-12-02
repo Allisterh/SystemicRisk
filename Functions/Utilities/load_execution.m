@@ -44,7 +44,7 @@ function [execution,dataset,configuration,results,result_directory] = load_execu
         error('SystemicRisk:UnsupportedAnalysis','The selected execution contains an unmigrated measure family.');
     end
 
-    dataset = load_dataset(fullfile(result_directory,'dataset.mat'));
+    dataset = load_dataset(fullfile(result_directory,'dataset.mat'),true);
     configuration = load_configuration(project_root,fullfile(result_directory,'configuration.json'));
 
     names = fieldnames(configuration.Measures);

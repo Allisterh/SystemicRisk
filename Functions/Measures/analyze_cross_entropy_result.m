@@ -62,8 +62,6 @@ function analyze_cross_entropy_result(result,dataset,settings,smoothing_window)
     ds.LabelsIndicatorsSimple = {'JPoD' 'FSI' 'PCE'};
     ds.Indicators = [result.JPoD result.FSI result.PCE];
 
-    validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
-
     if (size(ds.Portfolios,1) > 1)
         safe_plot(@(id)plot_portfolios_coverage(ds,id));
     end
