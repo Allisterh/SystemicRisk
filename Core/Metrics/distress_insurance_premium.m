@@ -7,6 +7,7 @@
 % l = A float [0.05,0.20] representing the importance sampling threshold (optional, default=0.10).
 % c = An integer [50,1000] representing the number of simulated samples (optional, default=100).
 % it = An integer [5,100] representing the number of iterations to perform (optional, default=5).
+% minimum_uniqueness = A float [1e-6,1) representing the minimum idiosyncratic variance (optional, default=0.005).
 %
 % [OUTPUT]
 % dip = A float [0,Inf) representing the Distress Insurance Premium.
@@ -25,6 +26,7 @@ function dip = distress_insurance_premium(varargin)
         ip.addOptional('l',0.10,@(x)validateattributes(x,{'double'},{'real' 'finite' '>=' 0.05 '<=' 0.20 'scalar'}));
         ip.addOptional('c',100,@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 50 '<=' 1000 'scalar'}));
         ip.addOptional('it',5,@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 5 '<=' 100 'scalar'}));
+        ip.addOptional('minimum_uniqueness',0.005,@(x)validateattributes(x,{'double'},{'real' 'finite' 'nonsparse' '>=' 1e-6 '<' 1 'scalar'}));
     end
 
     ip.parse(varargin{:});
@@ -35,16 +37,17 @@ function dip = distress_insurance_premium(varargin)
     l = ipr.l;
     c = ipr.c;
     it = ipr.it;
+    minimum_uniqueness = ipr.minimum_uniqueness;
 
     nargoutchk(1,1);
 
-    dip = distress_insurance_premium_internal(n,indices,r,cds,lb,f,lgd,l,c,it);
+    dip = distress_insurance_premium_internal(n,indices,r,cds,lb,f,lgd,l,c,it,minimum_uniqueness);
 
 end
 
-function dip = distress_insurance_premium_internal(n,indices,r,cds,lb,f,lgd,l,c,it)
+function dip = distress_insurance_premium_internal(n,indices,r,cds,lb,f,lgd,l,c,it,minimum_uniqueness)
 
-    b = estimate_factor_loadings(r(:,indices),f);
+    b = estimate_factor_loadings(r(:,indices),f,minimum_uniqueness);
     [dt,dw,ead,ead_volume,lgd] = estimate_default_parameters(cds(indices),lb(indices),n,lgd);
 
     bi = floor(c * 0.2);
@@ -74,11 +77,10 @@ function dip = distress_insurance_premium_internal(n,indices,r,cds,lb,f,lgd,l,c,
 
 end
 
-function b = estimate_factor_loadings(r,f)
+function b = estimate_factor_loadings(r,f,minimum_uniqueness)
 
     rho = corr(r);
     f0 = eye(size(rho,1)) * 0.2;
-    delta_min = 0.005;
 
     count = 0;
     error = 0.8;
@@ -93,11 +95,12 @@ function b = estimate_factor_loadings(r,f)
         v = v(:,sort_indices);
         b = v * sqrt(d);
 
+        % Bound communalities during estimation to preserve positive uniqueness.
         h = sum(b.^2,2);
-        indices = h > (1 - delta_min);
-        b(indices,:) = b(indices,:) .* sqrt((1 - delta_min) ./ h(indices));
+        indices = h > (1 - minimum_uniqueness);
+        b(indices,:) = b(indices,:) .* sqrt((1 - minimum_uniqueness) ./ h(indices));
 
-        f1 = diag(1 - diag(b * b.'));
+        f1 = diag(1 - sum(b.^2,2));
         delta = f1 - f0;
 
         f0 = f1;

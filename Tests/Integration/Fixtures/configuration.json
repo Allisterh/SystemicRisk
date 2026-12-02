@@ -88,6 +88,7 @@
       "long_short_liabilities_ratio": 3,
       "capital_adequacy_ratio": 0.08,
       "systematic_factors": 2,
+      "minimum_uniqueness": 0.005,
       "loss_given_default": 0.55,
       "importance_sampling_threshold": 0.1,
       "simulation_samples": 100,

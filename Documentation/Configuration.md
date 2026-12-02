@@ -168,20 +168,23 @@ The `separate_accounts_fraction` value applies only when `SeparateAccounts` is a
 
 ### 6.7. Default (`default`)
 
-| Name                            | Type                 | Domain                                            | Description                                                          |
-| ------------------------------- | -------------------- | ------------------------------------------------- | -------------------------------------------------------------------- |
-| `window_length`                 | `integer`            | Value in range `[21, 252]`.                       | The rolling window length.                                           |
-| `option_pricing_model`          | `string`             | Either `black_scholes_merton` or `gram_charlier`. | The structural option pricing model.                                 |
-| `long_short_liabilities_ratio`  | `decimal` or `array` | Positive number or array of `N` positive numbers. | The long-term to short-term liabilities ratio.                       |
-| `capital_adequacy_ratio`        | `decimal`            | Value in range `[0.03, 0.20]`.                    | The capital adequacy ratio.                                          |
-| `systematic_factors`            | `integer`            | Value in range `[2, N]`.                          | The number of `Distress Insurance Premium` systematic factors.       |
-| `loss_given_default`            | `decimal`            | Value in range `(0.0, 1.0]`.                      | The `Distress Insurance Premium` loss given default.                 |
-| `importance_sampling_threshold` | `decimal`            | Value in range `[0.05, 0.20]`.                    | The `Distress Insurance Premium` importance-sampling loss threshold. |
-| `simulation_samples`            | `integer`            | Value in range `[50, 1000]`.                      | The `Distress Insurance Premium` simulation sample count.            |
-| `simulation_iterations`         | `integer`            | Value in range `[5, 100]`.                        | The `Distress Insurance Premium` simulation iteration count.         |
-| `scca_confidence_level`         | `decimal`            | Value in range `[0.90, 0.99]`.                    | The `Systemic Contingent Claims Analysis` confidence level.          |
+| Name                            | Type                 | Domain                                            | Description                                                                          |
+| ------------------------------- | -------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `window_length`                 | `integer`            | Value in range `[21, 252]`.                       | The rolling window length.                                                           |
+| `option_pricing_model`          | `string`             | Either `black_scholes_merton` or `gram_charlier`. | The structural option pricing model.                                                 |
+| `long_short_liabilities_ratio`  | `decimal` or `array` | Positive number or array of `N` positive numbers. | The long-term to short-term liabilities ratio.                                       |
+| `capital_adequacy_ratio`        | `decimal`            | Value in range `[0.03, 0.20]`.                    | The capital adequacy ratio.                                                          |
+| `systematic_factors`            | `integer`            | Value in range `[2, N]`.                          | The number of `Distress Insurance Premium` systematic factors.                       |
+| `minimum_uniqueness`            | `decimal`            | Value in range `[0.000001, 1)`.                   | The minimum idiosyncratic variance in the `Distress Insurance Premium` factor model. |
+| `loss_given_default`            | `decimal`            | Value in range `(0.0, 1.0]`.                      | The `Distress Insurance Premium` loss given default.                                 |
+| `importance_sampling_threshold` | `decimal`            | Value in range `[0.05, 0.20]`.                    | The `Distress Insurance Premium` importance-sampling loss threshold.                 |
+| `simulation_samples`            | `integer`            | Value in range `[50, 1000]`.                      | The `Distress Insurance Premium` simulation sample count.                            |
+| `simulation_iterations`         | `integer`            | Value in range `[5, 100]`.                        | The `Distress Insurance Premium` simulation iteration count.                         |
+| `scca_confidence_level`         | `decimal`            | Value in range `[0.90, 0.99]`.                    | The `Systemic Contingent Claims Analysis` confidence level.                          |
 
 If `long_short_liabilities_ratio` is an array, its elements must follow the order of `FirmNames`.
+
+`minimum_uniqueness` bounds the systematic variance of each firm by `1 - minimum_uniqueness`. The supplied configuration uses `0.005` (0.5% minimum idiosyncratic variance). This is a numerical stabilization parameter, not a calibrated estimate of firm-specific risk.
 
 ### 6.8. Liquidity (`liquidity`)
 

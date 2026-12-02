@@ -35,6 +35,7 @@ function test_valid_configuration(test_case)
     verifyTrue(test_case,configuration.Measures.Component.Enabled);
     verifyFalse(test_case,configuration.Comparison.Enabled);
     verifyEqual(test_case,numel(fieldnames(configuration.Measures)),11);
+    verifyEqual(test_case,configuration.Measures.Default.MinimumUniqueness,0.005);
 
 end
 
@@ -119,6 +120,28 @@ function test_smoothing_window(test_case)
         raw.analysis.smoothing_window = value;
         verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:InvalidConfigurationValue');
     end
+
+end
+
+function test_minimum_uniqueness(test_case)
+
+    raw = jsondecode(test_case.TestData.Source);
+
+    for value = [1e-6 0.005 0.05 0.99]
+        raw.measures.default.minimum_uniqueness = value;
+        configuration = load_source(test_case,jsonencode(raw));
+        verifyEqual(test_case,configuration.Measures.Default.MinimumUniqueness,value);
+    end
+
+    invalid = {-1,0,1e-7,1,2,true,'0.005',[0.005 0.01]};
+
+    for i = 1:numel(invalid)
+        raw.measures.default.minimum_uniqueness = invalid{i};
+        verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:InvalidConfigurationValue');
+    end
+
+    raw.measures.default = rmfield(raw.measures.default,'minimum_uniqueness');
+    verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:MissingConfigurationField');
 
 end
 

@@ -1531,6 +1531,7 @@ function test_default_workspace_only(test_case)
     install_default_dataset(test_case);
     raw = test_case.TestData.Raw;
     raw.output.save = false;
+    raw.measures.default.minimum_uniqueness = 0.01;
     raw.measures.connectedness.enabled = true;
     raw.measures.connectedness.analyze = false;
     raw.measures.connectedness.window_length = 21;
@@ -1541,6 +1542,39 @@ function test_default_workspace_only(test_case)
     verifyEqual(test_case,results.Default.ST,repmat(0.25,1,4));
     verifyEqual(test_case,directory,"");
     verifyFalse(test_case,isfolder(configuration.Output.OutputDirectory));
+
+end
+
+function test_dip_minimum_uniqueness(test_case)
+
+    configuration = install_default_dataset(test_case);
+    settings = configuration.Measures.Default;
+    dataset = test_case.TestData.Dataset;
+    windows = extract_rolling_windows(dataset.Returns,settings.WindowLength);
+    inputs = {windows{1},dataset.CDS(1,:),dataset.Liabilities(1,:),settings.SystematicFactors,settings.LossGivenDefault,settings.ImportanceSamplingThreshold,settings.SimulationSamples,settings.SimulationIterations};
+
+    previous_stream = RandStream.getGlobalStream();
+    cleanup_stream = onCleanup(@()RandStream.setGlobalStream(previous_stream));
+
+    % The first window previously produced negative estimated uniqueness.
+    stream = RandStream('Threefry','Seed',configuration.Execution.RandomSeed);
+    stream.Substream = 1;
+    RandStream.setGlobalStream(stream);
+    implicit = distress_insurance_premium(inputs{:});
+    verifyTrue(test_case,isreal(implicit) && isfinite(implicit) && implicit >= 0);
+
+    stream = RandStream('Threefry','Seed',configuration.Execution.RandomSeed);
+    stream.Substream = 1;
+    RandStream.setGlobalStream(stream);
+    explicit = distress_insurance_premium(inputs{:},settings.MinimumUniqueness);
+    verifyEqual(test_case,explicit,implicit);
+
+    stream = RandStream('Threefry','Seed',configuration.Execution.RandomSeed);
+    stream.Substream = 1;
+    RandStream.setGlobalStream(stream);
+    alternative = distress_insurance_premium(inputs{:},0.01);
+    verifyTrue(test_case,isreal(alternative) && isfinite(alternative) && alternative >= 0);
+    clear cleanup_stream;
 
 end
 

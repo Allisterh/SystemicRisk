@@ -237,12 +237,12 @@ function task_arguments = prepare_systemic_tasks(ds,result,settings,seed)
 
     for i = 1:ds.T
         indices = ds.ObservationIndices{i};
-        task_arguments{i} = {r(indices,:),cds(i,:),lb(i,:),settings.SystematicFactors,settings.LossGivenDefault,settings.ImportanceSamplingThreshold,settings.SimulationSamples,settings.SimulationIterations,cl(indices,:),settings.SCCAConfidenceLevel,numel(ds.SCCAQuantiles),seed,i};
+        task_arguments{i} = {r(indices,:),cds(i,:),lb(i,:),settings.SystematicFactors,settings.LossGivenDefault,settings.ImportanceSamplingThreshold,settings.SimulationSamples,settings.SimulationIterations,settings.MinimumUniqueness,cl(indices,:),settings.SCCAConfidenceLevel,numel(ds.SCCAQuantiles),seed,i};
     end
 
 end
 
-function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,cl,k,nq,seed,window_index)
+function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,cl,k,nq,seed,window_index)
 
     previous_stream = RandStream.getGlobalStream();
     cleanup_stream = onCleanup(@()RandStream.setGlobalStream(previous_stream));
@@ -260,7 +260,7 @@ function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,cl,k,nq,seed,window_
     active = all(isfinite(r),1) & (std(r,0,1) > 0) & isfinite(cds) & isfinite(lb);
 
     if (nnz(active) >= 2 && sum(lb(active)) > 0)
-        task.DIP = distress_insurance_premium(r(:,active),cds(active),lb(active),f,lgd,l,c,it);
+        task.DIP = distress_insurance_premium(r(:,active),cds(active),lb(active),f,lgd,l,c,it,minimum_uniqueness);
     end
 
     % An identically zero loss series has no tail risk and cannot be fitted

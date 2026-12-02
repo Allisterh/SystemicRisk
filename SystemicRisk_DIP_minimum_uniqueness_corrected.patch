@@ -38,7 +38,7 @@ diff --git a/Core/Metrics/distress_insurance_premium.m b/Core/Metrics/distress_i
      [dt,dw,ead,ead_volume,lgd] = estimate_default_parameters(cds(indices),lb(indices),n,lgd);
  
      bi = floor(c * 0.2);
-@@ -74,7 +77,7 @@
+@@ -74,11 +77,10 @@
  
  end
  
@@ -47,25 +47,25 @@ diff --git a/Core/Metrics/distress_insurance_premium.m b/Core/Metrics/distress_i
  
      rho = corr(r);
      f0 = eye(size(rho,1)) * 0.2;
-@@ -88,11 +91,16 @@
-         [~,sort_indices] = sort(d,'descend');
-         sort_indices = sort_indices(1:f);
+-    delta_min = 0.005;
  
--        d = diag(d(sort_indices));
-+        d = diag(max(d(sort_indices),0));
+     count = 0;
+     error = 0.8;
+@@ -93,10 +95,11 @@
          v = v(:,sort_indices);
          b = v * sqrt(d);
  
--        f1 = diag(1 - diag(b * b.'));
 +        % Bound communalities during estimation to preserve positive uniqueness.
-+        h = sum(b.^2,2);
+         h = sum(b.^2,2);
+-        indices = h > (1 - delta_min);
+-        b(indices,:) = b(indices,:) .* sqrt((1 - delta_min) ./ h(indices));
 +        indices = h > (1 - minimum_uniqueness);
 +        b(indices,:) = b(indices,:) .* sqrt((1 - minimum_uniqueness) ./ h(indices));
-+
+ 
+-        f1 = diag(1 - diag(b * b.'));
 +        f1 = diag(1 - sum(b.^2,2));
          delta = f1 - f0;
  
-         f0 = f1;
 diff --git a/Functions/Utilities/load_configuration.m b/Functions/Utilities/load_configuration.m
 --- a/Functions/Utilities/load_configuration.m
 +++ b/Functions/Utilities/load_configuration.m
@@ -189,7 +189,7 @@ diff --git a/Documentation/Configuration.md b/Documentation/Configuration.md
 diff --git a/Tests/Integration/test_execute_measures.m b/Tests/Integration/test_execute_measures.m
 --- a/Tests/Integration/test_execute_measures.m
 +++ b/Tests/Integration/test_execute_measures.m
-@@ -1530,6 +1530,7 @@
+@@ -1531,6 +1531,7 @@
      install_default_dataset(test_case);
      raw = test_case.TestData.Raw;
      raw.output.save = false;
@@ -197,7 +197,7 @@ diff --git a/Tests/Integration/test_execute_measures.m b/Tests/Integration/test_
      raw.measures.connectedness.enabled = true;
      raw.measures.connectedness.analyze = false;
      raw.measures.connectedness.window_length = 21;
-@@ -1543,6 +1544,39 @@
+@@ -1544,6 +1545,39 @@
  
  end
  
