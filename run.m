@@ -1,6 +1,7 @@
 initialize();
 
-configuration = load_configuration(project_root,"configuration.json");
+configuration_path = "configuration.json";
+configuration = load_configuration(project_root,configuration_path);
 dataset = load_dataset(configuration.Dataset);
 
 [results,result_directory] = execute_measures(configuration,dataset,project_root,configuration_path);

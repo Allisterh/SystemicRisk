@@ -288,7 +288,7 @@ function plot_risk_free_rate(ds,id)
     f = figure('Name','Dataset > Risk-Free Rate','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,1,1);
-    plot(sub_1,ds.DatesNum,smooth_data(rfr));
+    plot(sub_1,ds.DatesNum,smooth_data(rfr,21));
     set(sub_1,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
     set(sub_1,'YLim',y_limits_rfr);
     set(sub_1,'XGrid','on','YGrid','on');
@@ -457,7 +457,7 @@ function plot_sequence_other(ds,target,id)
     dn = ds.DatesNum;
     mt = ds.MonthlyTicks;
 
-    ts = smooth_data(ds.(target));
+    ts = smooth_data(ds.(target),21);
     data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n))];
 
     plots_title = repmat({' '},1,n);

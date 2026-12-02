@@ -57,15 +57,15 @@ The fields `parallel_profile` and `workers` apply only in parallel mode.
 
 ## 4. Analysis
 
-| Name               | Type      | Domain                                | Description                                                          |
-| ------------------ | --------- | ------------------------------------- | -------------------------------------------------------------------- |
-| `dataset`          | `boolean` | Either `true` or `false`.             | A flag indicating whether the input or archived dataset is analyzed. |
-| `result_directory` | `string`  | Directory path or `latest`.           | The directory containing the saved results to be analyzed.           |
-| `smoothing_window` | `integer` | Integer greater than or equal to `1`. | The smoothing window length applied to plotted series.               |
+| Name               | Type      | Domain                      | Description                                                          |
+| ------------------ | --------- | --------------------------- | -------------------------------------------------------------------- |
+| `dataset`          | `boolean` | Either `true` or `false`.   | A flag indicating whether the input or archived dataset is analyzed. |
+| `result_directory` | `string`  | Directory path or `latest`. | The directory containing the saved results to be analyzed.           |
+| `smoothing_window` | `integer` | Positive odd integer.       | The smoothing window length applied to plotted series.               |
 
 * If `result_directory` is `latest`, the results of the completed execution with the most recent start time within `output.output_directory` are selected.
 * An explicit `result_directory` must contain results from a successfully completed execution.
-* The `smoothing_window` value must not exceed the length of any series to which smoothing is applied.
+* The `smoothing_window` value must be a positive odd integer to preserve symmetry and must not exceed the length of any series to which smoothing is applied; a value of `1` disables smoothing.
 * Analysis of saved results is based on the archived dataset and calculation parameters; analysis options are taken from the current configuration.
 * Comparative analysis is restricted to results contained in the same directory and is subject to the requirements specified in [Section 7](#7-comparative-analysis).
 

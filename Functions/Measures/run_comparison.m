@@ -555,7 +555,7 @@ function plot_measures(ds,id)
     mdn = ds.MDatesNum;
     mmt = ds.MMonthlyTicks;
 
-    ts = smooth_data(ds.MData);
+    ts = smooth_data(ds.MData,21);
     ts_limits = plot_limits(ts,0.1);
 
     if (isfield(ds,'MDummy'))

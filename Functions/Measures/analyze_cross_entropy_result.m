@@ -21,7 +21,6 @@ function analyze_cross_entropy_result(result,dataset,settings,smoothing_window)
     ds.PW = 'W';
     ds.MD = 'N';
     ds.RR = settings.RecoveryRate;
-    ds.SmoothingWindow = smoothing_window;
 
     if (settings.EntityType == "groups")
         ds.SEL = 'G';
@@ -69,10 +68,10 @@ function analyze_cross_entropy_result(result,dataset,settings,smoothing_window)
         safe_plot(@(id)plot_portfolios_coverage(ds,id));
     end
 
-    safe_plot(@(id)plot_indicators(ds,id));
+    safe_plot(@(id)plot_indicators(ds,id,smoothing_window));
     safe_plot(@(id)plot_dide(ds,id));
-    safe_plot(@(id)plot_sequence_dide(ds,id));
-    safe_plot(@(id)plot_sequence_cojpods(ds,id));
+    safe_plot(@(id)plot_sequence_dide(ds,id,smoothing_window));
+    safe_plot(@(id)plot_sequence_cojpods(ds,id,smoothing_window));
 
 end
 
@@ -156,13 +155,13 @@ function plot_portfolios_coverage(ds,id)
 
 end
 
-function plot_indicators(ds,id)
+function plot_indicators(ds,id,smoothing_window)
 
     nc = numel(ds.PortfolioComponents);
 
-    jpod = smooth_data(ds.Indicators(:,1),ds.SmoothingWindow);
-    fsi = smooth_data(ds.Indicators(:,2),ds.SmoothingWindow);
-    pce = smooth_data(ds.Indicators(:,3),ds.SmoothingWindow);
+    jpod = smooth_data(ds.Indicators(:,1),smoothing_window);
+    fsi = smooth_data(ds.Indicators(:,2),smoothing_window);
+    pce = smooth_data(ds.Indicators(:,3),smoothing_window);
 
     f = figure('Name','Cross-Entropy Measures > Indicators','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
@@ -262,7 +261,7 @@ function plot_dide(ds,id)
 
 end
 
-function plot_sequence_dide(ds,id)
+function plot_sequence_dide(ds,id,smoothing_window)
 
     nc = numel(ds.PortfolioComponents);
     nc_ones = ones(1,nc);
@@ -271,8 +270,8 @@ function plot_sequence_dide(ds,id)
     dn = ds.DatesNum;
     mt = ds.MonthlyTicks;
 
-    ts_si = smooth_data(ds.SI,ds.SmoothingWindow);
-    ts_sv = smooth_data(ds.SV,ds.SmoothingWindow);
+    ts_si = smooth_data(ds.SI,smoothing_window);
+    ts_sv = smooth_data(ds.SV,smoothing_window);
 
     data = [repmat({dn},1,nc); mat2cell(ts_si,t,nc_ones); mat2cell(ts_sv,t,nc_ones)];
 
@@ -352,7 +351,7 @@ function plot_sequence_dide(ds,id)
 
 end
 
-function plot_sequence_cojpods(ds,id)
+function plot_sequence_cojpods(ds,id,smoothing_window)
 
     nc = numel(ds.PortfolioComponents);
 
@@ -360,7 +359,7 @@ function plot_sequence_cojpods(ds,id)
     dn = ds.DatesNum;
     mt = ds.MonthlyTicks;
 
-    ts = smooth_data(ds.CoJPoDs,ds.SmoothingWindow);
+    ts = smooth_data(ds.CoJPoDs,smoothing_window);
 
     data = [repmat({dn},1,nc); mat2cell(ts,t,ones(1,nc))];
 

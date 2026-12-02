@@ -17,7 +17,6 @@ function analyze_cross_sectional_result(result,dataset,settings,smoothing_window
     ds.CAR = settings.CapitalAdequacyRatio;
     ds.D = settings.MarketDecline;
     validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
-    ds.SmoothingWindow = smoothing_window;
 
     k_all_label = [' (K=' num2str(ds.K * 100) '%)'];
     ses_label = [' (CAR=' num2str(ds.CAR * 100) '%)'];
@@ -31,17 +30,17 @@ function analyze_cross_sectional_result(result,dataset,settings,smoothing_window
         ds.Averages(:,i) = result.(['Average' field]);
     end
 
-    safe_plot(@(id)plot_sequence_other(ds,'Beta',id));
-    safe_plot(@(id)plot_sequence_other(ds,'VaR',id));
-    safe_plot(@(id)plot_sequence_other(ds,'ES',id));
-    safe_plot(@(id)plot_sequence_caviar(ds,id));
-    safe_plot(@(id)plot_sequence_other(ds,'CoVaR',id));
-    safe_plot(@(id)plot_sequence_other(ds,'Delta CoVaR',id));
-    safe_plot(@(id)plot_sequence_other(ds,'MES',id));
-    safe_plot(@(id)plot_sequence_other(ds,'SES',id));
-    safe_plot(@(id)plot_sequence_other(ds,'SRISK',id));
-    safe_plot(@(id)plot_idiosyncratic_averages(ds,id));
-    safe_plot(@(id)plot_systemic_averages(ds,id));
+    safe_plot(@(id)plot_sequence_other(ds,'Beta',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'VaR',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'ES',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_caviar(ds,id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'CoVaR',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'Delta CoVaR',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'MES',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'SES',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'SRISK',id,smoothing_window));
+    safe_plot(@(id)plot_idiosyncratic_averages(ds,id,smoothing_window));
+    safe_plot(@(id)plot_systemic_averages(ds,id,smoothing_window));
     safe_plot(@(id)plot_correlations(ds,id));
     safe_plot(@(id)plot_rankings(ds,id));
 
@@ -162,7 +161,7 @@ function [ax,big_ax] = gplotmatrix_stable(f,x,labels)
 
 end
 
-function plot_idiosyncratic_averages(ds,id)
+function plot_idiosyncratic_averages(ds,id,smoothing_window)
 
     averages = ds.Averages(:,1:3);
     beta = averages(:,1);
@@ -174,17 +173,17 @@ function plot_idiosyncratic_averages(ds,id)
     f = figure('Name','Cross-Sectional Measures > Idiosyncratic Averages','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,2,[1 3]);
-    plot(sub_1,ds.DatesNum,smooth_data(beta,ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_1,ds.DatesNum,smooth_data(beta,smoothing_window),'Color',[0.000 0.447 0.741]);
     set(sub_1,'YLim',y_limits_beta);
     title(sub_1,ds.LabelsMeasures{1});
 
     sub_2 = subplot(2,2,2);
-    plot(sub_2,ds.DatesNum,smooth_data(averages(:,2),ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_2,ds.DatesNum,smooth_data(averages(:,2),smoothing_window),'Color',[0.000 0.447 0.741]);
     set(sub_2,'YLim',y_limits_others);
     title(sub_2,ds.LabelsMeasures{2});
 
     sub_3 = subplot(2,2,4);
-    plot(sub_3,ds.DatesNum,smooth_data(averages(:,3),ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_3,ds.DatesNum,smooth_data(averages(:,3),smoothing_window),'Color',[0.000 0.447 0.741]);
     set(sub_3,'YLim',y_limits_others,'YTick',get(sub_2,'YTick'),'YTickLabel',get(sub_2,'YTickLabel'),'YTickLabelMode',get(sub_2,'YTickLabelMode'),'YTickMode',get(sub_2,'YTickMode'));
     title(sub_3,ds.LabelsMeasures{3});
 
@@ -203,7 +202,7 @@ function plot_idiosyncratic_averages(ds,id)
 
 end
 
-function plot_systemic_averages(ds,id)
+function plot_systemic_averages(ds,id,smoothing_window)
 
     y_limits = zeros(6,2);
 
@@ -221,7 +220,7 @@ function plot_systemic_averages(ds,id)
 
     for i = 1:6
         sub = subplot(3,2,subplot_offsets(i));
-        plot(sub,ds.DatesNum,smooth_data(ds.Averages(:,i+3),ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+        plot(sub,ds.DatesNum,smooth_data(ds.Averages(:,i+3),smoothing_window),'Color',[0.000 0.447 0.741]);
         set(sub,'YLim',y_limits(i,:));
         title(sub,ds.LabelsMeasures{i+3});
 
@@ -410,14 +409,14 @@ function plot_rankings(ds,id)
 
 end
 
-function plot_sequence_caviar(ds,id)
+function plot_sequence_caviar(ds,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
     dn = ds.DatesNum;
     mt = ds.MonthlyTicks;
 
-    ts = smooth_data(ds.CAViaR,ds.SmoothingWindow);
+    ts = smooth_data(ds.CAViaR,smoothing_window);
 
     data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n)); repmat({1:200},1,n); ds.CAViaRIRFM.'; ds.CAViaRIRMF.'];
 
@@ -505,14 +504,14 @@ function plot_sequence_caviar(ds,id)
 
 end
 
-function plot_sequence_other(ds,target,id)
+function plot_sequence_other(ds,target,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
     dn = ds.DatesNum;
     mt = ds.MonthlyTicks;
 
-    ts = smooth_data(ds.(strrep(target,' ','')),ds.SmoothingWindow);
+    ts = smooth_data(ds.(strrep(target,' ','')),smoothing_window);
 
     data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n))];
 

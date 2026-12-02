@@ -17,7 +17,6 @@ function analyze_default_result(result,dataset,settings,smoothing_window)
     ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
-    ds.SmoothingWindow = smoothing_window;
     ds.OP = 'BSM';
 
     if (settings.OptionPricingModel == "gram_charlier")
@@ -41,18 +40,18 @@ function analyze_default_result(result,dataset,settings,smoothing_window)
 
     validate_number(smoothing_window,'analysis.smoothing_window',1,ds.T,true,true,true);
 
-    safe_plot(@(id)plot_distances(ds,id));
-    safe_plot(@(id)plot_sequence(ds,'D2D',id));
-    safe_plot(@(id)plot_sequence(ds,'D2C',id));
-    safe_plot(@(id)plot_dip(ds,id));
-    safe_plot(@(id)plot_scca(ds,id));
-    safe_plot(@(id)plot_sequence(ds,'SCCA EL',id));
-    safe_plot(@(id)plot_sequence(ds,'SCCA CL',id));
+    safe_plot(@(id)plot_distances(ds,id,smoothing_window));
+    safe_plot(@(id)plot_sequence(ds,'D2D',id,smoothing_window));
+    safe_plot(@(id)plot_sequence(ds,'D2C',id,smoothing_window));
+    safe_plot(@(id)plot_dip(ds,id,smoothing_window));
+    safe_plot(@(id)plot_scca(ds,id,smoothing_window));
+    safe_plot(@(id)plot_sequence(ds,'SCCA EL',id,smoothing_window));
+    safe_plot(@(id)plot_sequence(ds,'SCCA CL',id,smoothing_window));
     safe_plot(@(id)plot_rankings(ds,id));
 
 end
 
-function plot_distances(ds,id)
+function plot_distances(ds,id,smoothing_window)
 
     distances = ds.Indicators(:,1:4);
 
@@ -69,28 +68,28 @@ function plot_distances(ds,id)
     f = figure('Name','Default Measures > Distances','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,2,1);
-    plot(sub_1,ds.DatesNum,smooth_data(distances(:,1),ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_1,ds.DatesNum,smooth_data(distances(:,1),smoothing_window),'Color',[0.000 0.447 0.741]);
     hold on;
         p = plot(sub_1,ds.DatesNum,zeros(ds.T,1),'Color',[1.000 0.400 0.400]);
     hold off;
     title(sub_1,['Average D2D' op_label]);
 
     sub_2 = subplot(2,2,2);
-    plot(sub_2,ds.DatesNum,smooth_data(distances(:,2),ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_2,ds.DatesNum,smooth_data(distances(:,2),smoothing_window),'Color',[0.000 0.447 0.741]);
     hold on;
         plot(sub_2,ds.DatesNum,zeros(ds.T,1),'Color',[1.000 0.400 0.400]);
     hold off;
     title(sub_2,['Average D2C' d2c_label]);
 
     sub_3 = subplot(2,2,3);
-    plot(sub_3,ds.DatesNum,smooth_data(distances(:,3),ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_3,ds.DatesNum,smooth_data(distances(:,3),smoothing_window),'Color',[0.000 0.447 0.741]);
     hold on;
         plot(sub_3,ds.DatesNum,zeros(ds.T,1),'Color',[1.000 0.400 0.400]);
     hold off;
     title(sub_3,['Portfolio D2D' op_label]);
 
     sub_4 = subplot(2,2,4);
-    plot(sub_4,ds.DatesNum,smooth_data(distances(:,4),ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_4,ds.DatesNum,smooth_data(distances(:,4),smoothing_window),'Color',[0.000 0.447 0.741]);
     hold on;
         plot(sub_4,ds.DatesNum,zeros(ds.T,1),'Color',[1.000 0.400 0.400]);
     hold off;
@@ -117,9 +116,9 @@ function plot_distances(ds,id)
 
 end
 
-function plot_dip(ds,id)
+function plot_dip(ds,id,smoothing_window)
 
-    y = smooth_data(ds.Indicators(:,5),ds.SmoothingWindow);
+    y = smooth_data(ds.Indicators(:,5),smoothing_window);
 
     f = figure('Name','Default Measures > Distress Insurance Premium','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
@@ -191,7 +190,7 @@ function plot_rankings(ds,id)
 
 end
 
-function plot_scca(ds,id)
+function plot_scca(ds,id,smoothing_window)
 
     el = sum(ds.SCCAEL,2,'omitnan');
     cl = sum(ds.SCCACL,2,'omitnan');
@@ -201,9 +200,9 @@ function plot_scca(ds,id)
     f = figure('Name','Default Measures > Systemic CCA','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,2,[1 2]);
-    a1 = area(sub_1,ds.DatesNum,smooth_data(el,ds.SmoothingWindow),'EdgeColor','none','FaceColor',[0.65 0.65 0.65]);
+    a1 = area(sub_1,ds.DatesNum,smooth_data(el,smoothing_window),'EdgeColor','none','FaceColor',[0.65 0.65 0.65]);
     hold on;
-        p1 = plot(sub_1,ds.DatesNum,smooth_data(cl,ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+        p1 = plot(sub_1,ds.DatesNum,smooth_data(cl,smoothing_window),'Color',[0.000 0.447 0.741]);
     hold off;
     legend(sub_1,[a1 p1],'Expected Losses','Contingent Liabilities','Location','best');
     t1 = title(sub_1,'Values');
@@ -212,11 +211,11 @@ function plot_scca(ds,id)
     set(t1,'Position',[0.4783 t1_position(2) t1_position(3)]);
 
     sub_2 = subplot(2,2,3);
-    plot(sub_2,ds.DatesNum,smooth_data(alpha,ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_2,ds.DatesNum,smooth_data(alpha,smoothing_window),'Color',[0.000 0.447 0.741]);
     title(sub_2,'Average Alpha');
 
     sub_3 = subplot(2,2,4);
-    plot(sub_3,ds.DatesNum,smooth_data(jes,ds.SmoothingWindow),'Color',[0.000 0.447 0.741]);
+    plot(sub_3,ds.DatesNum,smooth_data(jes,smoothing_window),'Color',[0.000 0.447 0.741]);
     title(sub_3,['Joint ES (K=' num2str(ds.K * 100) '%)']);
 
     set([sub_1 sub_2 sub_3],'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
@@ -234,7 +233,7 @@ function plot_scca(ds,id)
 
 end
 
-function plot_sequence(ds,target,id)
+function plot_sequence(ds,target,id,smoothing_window)
 
     is_distance = any(strcmp(target,{'D2C' 'D2D'}));
 
@@ -243,7 +242,7 @@ function plot_sequence(ds,target,id)
     dn = ds.DatesNum;
     mt = ds.MonthlyTicks;
 
-    ts = smooth_data(ds.(strrep(target,' ','')),ds.SmoothingWindow);
+    ts = smooth_data(ds.(strrep(target,' ','')),smoothing_window);
 
     data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n))];
 

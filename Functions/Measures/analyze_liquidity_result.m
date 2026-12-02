@@ -46,31 +46,31 @@ function analyze_liquidity_result(result,dataset,settings,smoothing_window)
 
     for i = 1:numel(ds.LabelsMeasuresSimple)
         field = ds.LabelsMeasuresSimple{i};
-        ds.(field) = smooth_data(result.(field),smoothing_window);
-        ds.Averages(:,i) = smooth_data(result.(['Average' field]),smoothing_window);
+        ds.Averages(:,i) = result.(['Average' field]);
     end
 
-    safe_plot(@(id)plot_averages(ds,id));
-    safe_plot(@(id)plot_sequence_other(ds,'HHLR',id));
-    safe_plot(@(id)plot_sequence_illiq(ds,id));
-    safe_plot(@(id)plot_sequence_other(ds,'RIS',id));
-    safe_plot(@(id)plot_sequence_other(ds,'TR',id));
-    safe_plot(@(id)plot_sequence_other(ds,'VR',id));
+    safe_plot(@(id)plot_averages(ds,id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'HHLR',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_illiq(ds,id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'RIS',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'TR',id,smoothing_window));
+    safe_plot(@(id)plot_sequence_other(ds,'VR',id,smoothing_window));
 
 end
 
-function plot_averages(ds,id)
+function plot_averages(ds,id,smoothing_window)
 
-    hhlr = ds.Averages(:,1);
-    illiq = ds.Averages(:,find(strcmp('ILLIQ',ds.LabelsMeasuresSimple),1,'first'));
-    ris = ds.Averages(:,find(strcmp('RIS',ds.LabelsMeasuresSimple),1,'first'));
-    tr = ds.Averages(:,find(strcmp('TR',ds.LabelsMeasuresSimple),1,'first'));
-    vr = ds.Averages(:,find(strcmp('VR',ds.LabelsMeasuresSimple),1,'first'));
+    averages = smooth_data(ds.Averages,smoothing_window);
+    hhlr = averages(:,1);
+    illiq = averages(:,find(strcmp('ILLIQ',ds.LabelsMeasuresSimple),1,'first'));
+    ris = averages(:,find(strcmp('RIS',ds.LabelsMeasuresSimple),1,'first'));
+    tr = averages(:,find(strcmp('TR',ds.LabelsMeasuresSimple),1,'first'));
+    vr = averages(:,find(strcmp('VR',ds.LabelsMeasuresSimple),1,'first'));
 
     f = figure('Name','Liquidity Measures > Averages','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     if (ds.CI)
-        illiqc = ds.Averages(:,find(strcmp('ILLIQC',ds.LabelsMeasuresSimple),1,'first'));
+        illiqc = averages(:,find(strcmp('ILLIQC',ds.LabelsMeasuresSimple),1,'first'));
 
         indices = (abs(illiqc - illiq) > 0.025);
         illiq_delta = NaN(ds.T,1);
@@ -143,7 +143,7 @@ function plot_averages(ds,id)
 
 end
 
-function plot_sequence_illiq(ds,id)
+function plot_sequence_illiq(ds,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
@@ -153,7 +153,7 @@ function plot_sequence_illiq(ds,id)
     if (ds.CI)
         k = 2;
 
-        data = [repmat({dn},1,n); mat2cell(ds.ILLIQ,t,ones(1,n)); mat2cell(ds.ILLIQC,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
+        data = [repmat({dn},1,n); mat2cell(smooth_data(ds.ILLIQ,smoothing_window),t,ones(1,n)); mat2cell(smooth_data(ds.ILLIQC,smoothing_window),t,ones(1,n)); num2cell(ds.DefaultMarkers)];
 
         plots_allocation = [2 1];
         plots_span = {1 2};
@@ -170,7 +170,7 @@ function plot_sequence_illiq(ds,id)
     else
         k = 1;
 
-        data = [repmat({dn},1,n); mat2cell(ds.ILLIQ,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
+        data = [repmat({dn},1,n); mat2cell(smooth_data(ds.ILLIQ,smoothing_window),t,ones(1,n)); num2cell(ds.DefaultMarkers)];
 
         plots_allocation = [1 1];
         plots_span = {1};
@@ -261,14 +261,14 @@ function plot_sequence_illiq(ds,id)
 
 end
 
-function plot_sequence_other(ds,target,id)
+function plot_sequence_other(ds,target,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
     dn = ds.DatesNum;
     mt = ds.MonthlyTicks;
 
-    ts = ds.(strrep(target,' ',''));
+    ts = smooth_data(ds.(strrep(target,' ','')),smoothing_window);
 
     data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
 

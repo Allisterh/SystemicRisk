@@ -216,7 +216,7 @@ function configuration = validate_configuration(raw,ratio_array)
     configuration.Analysis = validate_configuration_section(raw.analysis,'analysis',{
         'dataset'          'Dataset'         @validate_boolean
         'result_directory' 'ResultDirectory' @validate_text
-        'smoothing_window' 'SmoothingWindow' @(v,p)validate_number(v,p,1,Inf,true,false,true)
+        'smoothing_window' 'SmoothingWindow' @validate_configuration_smoothing_window
     });
 
     configuration.Output = validate_configuration_section(raw.output,'output',{
@@ -474,6 +474,18 @@ function validate_configuration_equivalence(measures,fields,description)
                 error('SystemicRisk:InconsistentComparisonConfiguration','%s must match between %s and %s.',description,reference_name,fields{i,1});
             end
         end
+    end
+
+end
+
+% Validates a positive odd smoothing window.
+
+function value = validate_configuration_smoothing_window(value,path)
+
+    value = validate_number(value,path,1,Inf,true,false,true);
+
+    if (mod(value,2) ~= 1)
+        invalid_configuration_value(path,'a positive odd integer is required');
     end
 
 end

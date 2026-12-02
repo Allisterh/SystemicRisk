@@ -105,6 +105,23 @@ function test_scalar_type_and_domain(test_case)
 
 end
 
+function test_smoothing_window(test_case)
+
+    raw = jsondecode(test_case.TestData.Source);
+
+    for value = [1 3 21]
+        raw.analysis.smoothing_window = value;
+        configuration = load_source(test_case,jsonencode(raw));
+        verifyEqual(test_case,configuration.Analysis.SmoothingWindow,value);
+    end
+
+    for value = [0 2 20 -1 3.5]
+        raw.analysis.smoothing_window = value;
+        verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:InvalidConfigurationValue');
+    end
+
+end
+
 function test_invalid_json(test_case)
 
     invalid_sources = {'','{} {}','{"a": 01}','{"a": 1,}','{"a": [1,]}','{"a": "\q"}', ...
