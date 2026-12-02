@@ -112,9 +112,9 @@ function [dt,dw,ead,ead_volume,lgd] = estimate_default_parameters(cds,liabilitie
     ead_volume = liabilities_sum;
 
     if (lgd > 0.5)
-        lgd = mean(cumsum(randtri((2 * lgd) - 1,lgd,1,[n 1000])),2);
+        lgd = mean(randtri((2 * lgd) - 1,lgd,1,[n 1000]),2);
     else
-        lgd = mean(cumsum(randtri(0,lgd,1,[n 1000])),2);
+        lgd = mean(randtri(0,lgd,1,[n 1000]),2);
     end
 
     dw = ead .* lgd;
