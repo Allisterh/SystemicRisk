@@ -104,14 +104,14 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
         end
 
         ds.ObservationIndices{i} = indices;
-        task_arguments{i} = {p,cvm,settings.CVQuantile,settings.MaxLag,lag_sel,mbd,execution.RandomSeed,i};
+        task_arguments{i} = {p,cvm,settings.CVQuantile,settings.MaxLag,lag_sel,mbd,settings.IterationsFS,settings.IterationsWB,execution.RandomSeed,i};
     end
 
 end
 
 %% PROCESS
 
-function task = compute_task(p,cvm,cvq,lag_max,lag_sel,mbd,seed,firm_index)
+function task = compute_task(p,cvm,cvq,lag_max,lag_sel,mbd,iterations_fs,iterations_wb,seed,firm_index)
 
     previous_stream = RandStream.getGlobalStream();
     cleanup_stream = onCleanup(@()RandStream.setGlobalStream(previous_stream));
@@ -119,7 +119,7 @@ function task = compute_task(p,cvm,cvq,lag_max,lag_sel,mbd,seed,firm_index)
     stream.Substream = firm_index;
     RandStream.setGlobalStream(stream);
 
-    [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection(p,cvm,cvq,lag_max,lag_sel,mbd);
+    [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection(p,cvm,cvq,lag_max,lag_sel,mbd,iterations_fs,iterations_wb);
 
     task = struct();
     task.BSADFS = bsadfs;

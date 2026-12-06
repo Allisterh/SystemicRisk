@@ -18,7 +18,7 @@ function analyze_tail_dependence_result(result,dataset,settings,smoothing_window
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
 
-    am_label = [' (F=' num2str(settings.TailFraction * 100) '%, PT=' num2str(settings.InitialSamplePenalty * 100) '%)'];
+    am_label = [' (' char(settings.TailDirection) ', F=' num2str(settings.TailFraction * 100) '%, PT=' num2str(settings.InitialSamplePenalty * 100) '%)'];
     frm_label = [' (A=' num2str(settings.FRMQuantile * 100) '%, MS=' num2str(settings.FRMMaxSteps) ')'];
     ds.LabelsMeasures = {['FRM Lambdas' frm_label]};
     ds.LabelsIndicators = {['ACHI' am_label] ['ADR' am_label] ['FRM' frm_label]};

@@ -101,6 +101,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
     ds.N = n;
     ds.BW = settings.WindowLength;
     ds.CAR = settings.CapitalAdequacyRatio;
+    ds.TimeToMaturity = settings.TimeToMaturity;
     ds.OP = 'BSM';
 
     if (settings.OptionPricingModel == "gram_charlier")
@@ -132,7 +133,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
     ds.FirmObservationIndices = cell(n,1);
     ds.SCCAObservationIndices = cell(n,1);
     ds.ObservationIndices = extract_rolling_windows((1:t).',ds.BW);
-    q = [(0.900:0.025:0.975) 0.99];
+    q = settings.SCCAQuantiles;
     ds.SCCAQuantiles = q(q >= settings.SCCAConfidenceLevel);
     task_arguments = cell(n,1);
 
@@ -144,14 +145,14 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
 
         ds.FirmObservationIndices{i} = (1:len).';
         ds.SCCAObservationIndices{i} = (1:len_scca).';
-        task_arguments{i} = {firm_data,[len len_scca],ds.RiskFreeRate,ds.ST(i),ds.DT(i),ds.CAR,ds.OP};
+        task_arguments{i} = {firm_data,[len len_scca],ds.RiskFreeRate,ds.ST(i),ds.DT(i),ds.CAR,ds.OP,ds.TimeToMaturity};
     end
 
 end
 
 %% PROCESS
 
-function window_results = compute_firm_task(firm_data,offsets,r,st,dt,car,op)
+function window_results = compute_firm_task(firm_data,offsets,r,st,dt,car,op,time_to_maturity)
 
     offset1 = offsets(1);
     cp_o = max(1e-6,firm_data(1:offset1,1));
@@ -159,8 +160,8 @@ function window_results = compute_firm_task(firm_data,offsets,r,st,dt,car,op)
     db_o = (lb_o .* st) + (dt .* (lb_o .* (1 - st)));
     r_o = r(1:offset1);
 
-    [va,vap] = kmv_structural(cp_o,db_o,r_o,1,op);
-    [d2d,d2c] = default_metrics(va,vap(1),db_o,r_o,1,car);
+    [va,vap] = kmv_structural(cp_o,db_o,r_o,time_to_maturity,op);
+    [d2d,d2c] = default_metrics(va,vap(1),db_o,r_o,time_to_maturity,car);
 
     offset2 = offsets(2);
     cp_o = max(1e-6,firm_data(1:offset2,1));
@@ -169,8 +170,8 @@ function window_results = compute_firm_task(firm_data,offsets,r,st,dt,car,op)
     r_o = r(1:offset2);
     cds_o = firm_data(1:offset2,2);
 
-    [va,vap] = kmv_structural(cp_o,db_o,r_o,1,op);
-    [el,cl,a] = contingent_claims_analysis(va,vap,cds_o,db_o,r_o,1);
+    [va,vap] = kmv_structural(cp_o,db_o,r_o,time_to_maturity,op);
+    [el,cl,a] = contingent_claims_analysis(va,vap,cds_o,db_o,r_o,time_to_maturity);
 
     window_results = struct();
     window_results.Offset1 = offset1;
@@ -220,8 +221,8 @@ function result = finalize_firms(ds,results)
     lbl = ds.DT .* (lb .* (1 - ds.ST));
     db = max(1e-6,sum(lbs + lbl,2,'omitnan'));
     r = ds.RiskFreeRate;
-    [va,vap] = kmv_structural(cp,db,r,1,ds.OP);
-    [result.PortfolioD2D,result.PortfolioD2C] = default_metrics(va,vap(1),db,r,1,ds.CAR);
+    [va,vap] = kmv_structural(cp,db,r,ds.TimeToMaturity,ds.OP);
+    [result.PortfolioD2D,result.PortfolioD2C] = default_metrics(va,vap(1),db,r,ds.TimeToMaturity,ds.CAR);
     [result.RankingConcordance,result.RankingStability] = kendall_rankings({result.D2D,result.D2C,result.SCCAEL,result.SCCACL});
 
 end
@@ -237,12 +238,12 @@ function task_arguments = prepare_systemic_tasks(ds,result,settings,seed)
 
     for i = 1:ds.T
         indices = ds.ObservationIndices{i};
-        task_arguments{i} = {r(indices,:),cds(i,:),lb(i,:),settings.SystematicFactors,settings.LossGivenDefault,settings.ImportanceSamplingThreshold,settings.SimulationSamples,settings.SimulationIterations,settings.MinimumUniqueness,cl(indices,:),settings.SCCAConfidenceLevel,numel(ds.SCCAQuantiles),seed,i};
+        task_arguments{i} = {r(indices,:),cds(i,:),lb(i,:),settings.SystematicFactors,settings.LossGivenDefault,settings.ImportanceSamplingThreshold,settings.SimulationSamples,settings.SimulationIterations,settings.MinimumUniqueness,cl(indices,:),settings.SCCAConfidenceLevel,ds.SCCAQuantiles,seed,i};
     end
 
 end
 
-function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,cl,k,nq,seed,window_index)
+function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,cl,k,q,seed,window_index)
 
     previous_stream = RandStream.getGlobalStream();
     cleanup_stream = onCleanup(@()RandStream.setGlobalStream(previous_stream));
@@ -252,7 +253,7 @@ function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,c
 
     task = struct();
     task.DIP = NaN;
-    task.SCCAJVaRs = NaN(1,nq);
+    task.SCCAJVaRs = NaN(1,numel(q));
     task.SCCAJES = NaN;
 
     % Pass only eligible firms to DIP, since its input parser rejects NaN CDS
@@ -268,10 +269,10 @@ function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,c
     cl = cl(:,any(cl ~= 0,1));
 
     if (isempty(cl))
-        task.SCCAJVaRs = zeros(1,nq);
+        task.SCCAJVaRs = zeros(1,numel(q));
         task.SCCAJES = 0;
     elseif (all(isfinite(cl),'all') && all(std(cl,0,1) > 0))
-        [task.SCCAJVaRs,task.SCCAJES] = mgev_joint_risk_metrics(cl,k);
+        [task.SCCAJVaRs,task.SCCAJES] = mgev_joint_risk_metrics(cl,k,q);
     end
 
 end

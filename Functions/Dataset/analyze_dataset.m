@@ -4,12 +4,14 @@
 % dataset = A canonical dataset returned by load_dataset.
 % plotter = A function handle that safely generates, saves and closes one plot.
 % smoothing_window = The configured smoothing window for plotted series.
+% tests_significance = The configured significance level for dataset statistical tests.
 
-function analyze_dataset(dataset,smoothing_window,plotter)
+function analyze_dataset(dataset,smoothing_window,tests_significance,plotter)
 
     arguments
         dataset
         smoothing_window
+        tests_significance
         plotter (1,1) function_handle
     end
 
@@ -20,9 +22,9 @@ function analyze_dataset(dataset,smoothing_window,plotter)
         error('SystemicRisk:InvalidSmoothingWindow','The smoothing window must be odd and must not exceed the number of observations.');
     end
 
-    plotter(@(id)plot_index(dataset,id));
+    plotter(@(id)plot_index(dataset,id,tests_significance));
     plotter(@(id)plot_boxes(dataset.Returns,dataset.FirmNames,'Log Returns','log_returns',id));
-    plotter(@(id)plot_sequence(dataset.Dates,dataset.Returns,dataset.FirmNames,dataset.DefaultDates,'Log Returns','log_returns',true,true,id));
+    plotter(@(id)plot_sequence(dataset.Dates,dataset.Returns,dataset.FirmNames,dataset.DefaultDates,'Log Returns','log_returns',true,true,id,tests_significance));
 
     fields = {'Prices','Volumes','Capitalizations','CDS','Assets','Equity','Liabilities','SeparateAccounts'};
     labels = {'Prices','Volumes','Capitalizations','CDS','Assets','Equity','Liabilities','Separate Accounts'};
@@ -35,7 +37,7 @@ function analyze_dataset(dataset,smoothing_window,plotter)
 
         if (isfield(dataset,field))
             plotter(@(id)plot_boxes(dataset.(field),dataset.FirmNames,label,identifier,id));
-            plotter(@(id)plot_sequence(dataset.Dates,smooth_data(dataset.(field),smoothing_window),dataset.FirmNames,dataset.DefaultDates,label,identifier,false,false,id));
+            plotter(@(id)plot_sequence(dataset.Dates,smooth_data(dataset.(field),smoothing_window),dataset.FirmNames,dataset.DefaultDates,label,identifier,false,false,id,tests_significance));
         end
     end
 
@@ -44,7 +46,7 @@ function analyze_dataset(dataset,smoothing_window,plotter)
     end
 
     if (isfield(dataset,'StateVariables'))
-        plotter(@(id)plot_sequence(dataset.Dates,dataset.StateVariables,dataset.StateVariableNames,NaT(1,size(dataset.StateVariables,2)),'State Variables','state_variables',true,false,id));
+        plotter(@(id)plot_sequence(dataset.Dates,dataset.StateVariables,dataset.StateVariableNames,NaT(1,size(dataset.StateVariables,2)),'State Variables','state_variables',true,false,id,tests_significance));
     end
 
     if (isfield(dataset,'Crises'))
@@ -96,7 +98,7 @@ function plot_boxes(data,names,target,identifier,id)
 
 end
 
-function plot_index(dataset,id)
+function plot_index(dataset,id,tests_significance)
 
     f = figure('Name','dataset_index','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
     sub_1 = subplot(2,1,1);
@@ -104,7 +106,7 @@ function plot_index(dataset,id)
     title(sub_1,'Log Returns');
 
     sub_2 = subplot(2,1,2);
-    plot_distribution(sub_2,dataset.IndexReturns,true);
+    plot_distribution(sub_2,dataset.IndexReturns,true,tests_significance);
     title(sub_2,'Log Returns Distribution');
 
     figure_title(f,['Index (' char(dataset.IndexName) ')']);
@@ -138,7 +140,7 @@ function plot_risk_free_rate(dataset,smoothing_window,id)
 
 end
 
-function plot_sequence(dates,data,names,default_dates,target,identifier,distribution,diagnostics,id)
+function plot_sequence(dates,data,names,default_dates,target,identifier,distribution,diagnostics,id,tests_significance)
 
     [t,n] = size(data);
     figure_name = ['dataset_' identifier '_time_series'];
@@ -212,7 +214,7 @@ function plot_sequence(dates,data,names,default_dates,target,identifier,distribu
         plot_series(subs(1),dates,y,default_dates(index));
 
         if (distribution)
-            plot_distribution(subs(2),y,diagnostics);
+            plot_distribution(subs(2),y,diagnostics,tests_significance);
         end
 
     end
@@ -235,7 +237,7 @@ function plot_series(ax,dates,y,default_date)
 
 end
 
-function plot_distribution(ax,y,diagnostics)
+function plot_distribution(ax,y,diagnostics,tests_significance)
 
     y = y(isfinite(y));
     n = numel(y);
@@ -282,11 +284,11 @@ function plot_distribution(ax,y,diagnostics)
     arch = 'N/A';
 
     if (n >= 5 && min(y) < max(y))
-        shapiro = format_test(@()shapiro_test(r,0.05));
-        arch = format_test(@()archtest(r,'Alpha',0.05));
+        shapiro = format_test(@()shapiro_test(r,tests_significance));
+        arch = format_test(@()archtest(r,'Alpha',tests_significance));
 
         if (all(isfinite(r.^2)) && min(r.^2) < max(r.^2))
-            lbq = format_test(@()lbqtest(r.^2,'Alpha',0.05));
+            lbq = format_test(@()lbqtest(r.^2,'Alpha',tests_significance));
         end
     end
 

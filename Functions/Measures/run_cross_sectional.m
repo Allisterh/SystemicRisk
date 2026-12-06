@@ -92,7 +92,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
     for i = 1:n
         len = sample_lengths(i);
 
-        if (len < size(sv,2) + 3)
+        if (len < max([5 size(sv,2) + 3 settings.DCCQ + settings.DCCP + 1 2 * settings.ARCHQ + settings.GARCHP + 2]))
             error('SystemicRisk:InvalidCrossSectionalDataset','Firm %d has insufficient pre-default observations.',i);
         end
 
@@ -120,16 +120,16 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
         end
 
         ds.ObservationIndices{i} = indices;
-        task_arguments{i} = {r_i,cp_i,lb_i,lbr_i,sv_i,a,settings.MarketDecline,settings.CapitalAdequacyRatio};
+        task_arguments{i} = {r_i,cp_i,lb_i,lbr_i,sv_i,a,settings.MarketDecline,settings.CapitalAdequacyRatio,settings.DCCQ,settings.DCCP,settings.ARCHQ,settings.GARCHP};
     end
 
 end
 
 %% PROCESS
 
-function task = compute_task(r,cp,lb,lbr,sv,a,d,car)
+function task = compute_task(r,cp,lb,lbr,sv,a,d,car,dcc_q,dcc_p,arch_q,garch_p)
 
-    [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics(r,cp,lb,lbr,sv,a,d,car);
+    [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics(r,cp,lb,lbr,sv,a,d,car,dcc_q,dcc_p,arch_q,garch_p);
     [caviar,~,ir_fm,ir_mf] = bivariate_caviar(r,a);
 
     task = struct();

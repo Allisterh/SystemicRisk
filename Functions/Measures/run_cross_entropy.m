@@ -96,11 +96,11 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
 
     observation_indices = extract_rolling_windows((1:t).',bw);
 
-    if (n <= 10)
+    if (n <= settings.FullLimit)
         portfolios = {repmat(1:n,t,1)};
         nc = n;
     else
-        nc = 6;
+        nc = settings.ReducedSize;
         rankings = cell(2,1);
         rankings{1} = cds;
         rw = extract_rolling_windows(r,bw);
@@ -152,7 +152,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
 
         for i = 1:t
             rows = observation_indices{i};
-            task_arguments{i,j} = {portfolio_r(rows,:),portfolio_pods(rows,:),pw,md};
+            task_arguments{i,j} = {portfolio_r(rows,:),portfolio_pods(rows,:),pw,md,settings.DecayFactor};
         end
     end
 
@@ -205,7 +205,7 @@ function portfolio = rank_portfolio(values,nc)
 
 end
 
-function task = compute_task(r,pods,pw,md)
+function task = compute_task(r,pods,pw,md,decay_factor)
 
     n = size(r,2);
     task = struct('JPoD',NaN,'FSI',NaN,'PCE',NaN,'DiDe',NaN(n),'SI',NaN(1,n),'SV',NaN(1,n),'CoJPoDs',NaN(1,n));
@@ -215,7 +215,7 @@ function task = compute_task(r,pods,pw,md)
         probabilities = mean(pods,1);
     else
         t = size(pods,1);
-        w = fliplr(((1 - 0.98) / (1 - 0.98^t)) .* (0.98 .^ (0:1:t-1))).';
+        w = fliplr(((1 - decay_factor) / (1 - decay_factor^t)) .* (decay_factor .^ (0:1:t-1))).';
         probabilities = sum(pods .* w,1);
     end
 

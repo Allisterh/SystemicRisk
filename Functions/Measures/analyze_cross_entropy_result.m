@@ -43,8 +43,8 @@ function analyze_cross_entropy_result(result,dataset,settings,smoothing_window,p
     ds.PortfolioComponents = labels;
     ds.Portfolios = {'Unique',[],[],result.PortfolioMembership{1}};
 
-    if (numel(labels) > 10)
-        ds.PortfolioComponents = arrayfun(@(x)sprintf('C%d',x),1:6,'UniformOutput',false);
+    if (numel(labels) > settings.FullLimit)
+        ds.PortfolioComponents = arrayfun(@(x)sprintf('C%d',x),1:settings.ReducedSize,'UniformOutput',false);
         names = {'CDS Spreads';'Log Returns Variance'};
 
         if (isfield(dataset,'Capitalizations'))

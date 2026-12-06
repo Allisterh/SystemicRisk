@@ -9,6 +9,8 @@
 %   - 'P' for Asymmetric Power MEM;
 %   - 'S' for Spline MEM.
 % mag = An integer [1,Inf) obtained as 10^x representing the magnitude of logarithmic returns and trading volumes (optional, default=[]).
+% mem_q = An integer [1,Inf) representing the first order of the MEM (optional, default=1).
+% mem_p = An integer [1,Inf) representing the second order of the MEM (optional, default=1).
 %
 % [OUTPUT]
 % illiq = A column vector of floats [0,Inf) of length t representing the ILLIQ indicator.
@@ -27,6 +29,8 @@ function [illiq,illiqc,knots] = illiq_indicator(varargin)
         ip.addRequired('bw',@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 21 '<=' 252 'scalar'}));
         ip.addRequired('mem',@(x)any(validatestring(x,{'A' 'B' 'P' 'S'})));
         ip.addOptional('mag',[],@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer'}));
+        ip.addOptional('mem_q',1);
+        ip.addOptional('mem_p',1);
     end
 
     ip.parse(varargin{:});
@@ -35,14 +39,16 @@ function [illiq,illiqc,knots] = illiq_indicator(varargin)
     [r,v,sv,mag] = validate_input(ipr.r,ipr.v,ipr.sv,ipr.mag);
     bw = ipr.bw;
     mem = ipr.mem;
+    mem_q = ipr.mem_q;
+    mem_p = ipr.mem_p;
 
     nargoutchk(2,3);
 
-    [illiq,illiqc,knots] = illiq_indicator_internal(r,v,sv,bw,mem,mag);
+    [illiq,illiqc,knots] = illiq_indicator_internal(r,v,sv,bw,mem,mag,mem_q,mem_p);
 
 end
 
-function [illiq,illiqc,knots] = illiq_indicator_internal(r,v,sv,bw,mem,mag)
+function [illiq,illiqc,knots] = illiq_indicator_internal(r,v,sv,bw,mem,mag,mem_q,mem_p)
 
     alpha = 2 / (bw + 1);
 
@@ -56,7 +62,7 @@ function [illiq,illiqc,knots] = illiq_indicator_internal(r,v,sv,bw,mem,mag)
 
     knots = [];
 
-    [illiq,~,mem_params] = multiplicative_error(input,mem);
+    [illiq,~,mem_params] = multiplicative_error(input,mem,mem_q,mem_p);
     illiq = [illiq(1); filter(alpha,[1 (alpha - 1)],illiq(2:end),(1 - alpha) * illiq(1))];
     illiq = (illiq - min(illiq)) ./ (max(illiq) - min(illiq));
 
@@ -67,7 +73,7 @@ function [illiq,illiqc,knots] = illiq_indicator_internal(r,v,sv,bw,mem,mag)
     if (isempty(sv))
         illiqc = [];
     else
-        [illiqc,~,mem_params] = multiplicative_error([input sv],mem);
+        [illiqc,~,mem_params] = multiplicative_error([input sv],mem,mem_q,mem_p);
         illiqc = [illiqc(1); filter(alpha,[1 (alpha - 1)],illiqc(2:end),(1 - alpha) * illiqc(1))];
         illiqc = (illiqc - min(illiqc)) ./ (max(illiqc) - min(illiqc));
 

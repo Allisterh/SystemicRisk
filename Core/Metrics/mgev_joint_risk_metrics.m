@@ -1,6 +1,7 @@
 % [INPUT]
 % l = A float t-by-n matrix [0,Inf) representing the losses.
-% k = A float [0.90,0.99] representing the minimum confidence level. Risk indicators are calculated over all the quantiles {0.900;0.925;0.950;0.975;0.990} greater than or equal to k;
+% k = A float [0.90,0.99] representing the minimum confidence level. Risk indicators are calculated over all the quantiles greater than or equal to k.
+% q = A strictly increasing vector of floats [0.90,1) containing at least one quantile greater than or equal to k (optional, default=[0.90 0.925 0.95 0.975 0.99]).
 %
 % [OUTPUT]
 % jvars = A row vector of floats [0,Inf) representing the Joint Values-at-Risk.
@@ -14,6 +15,7 @@ function [jvars,jes] = mgev_joint_risk_metrics(varargin)
         ip = inputParser();
         ip.addRequired('l',@(x)validateattributes(x,{'double'},{'real' 'finite' 'nonnegative' '2d' 'nonempty'}));
         ip.addRequired('k',@(x)validateattributes(x,{'double'},{'real' 'finite' '>=' 0.90 '<=' 0.99 'scalar'}));
+        ip.addOptional('q',[(0.900:0.025:0.975) 0.99]);
     end
 
     ip.parse(varargin{:});
@@ -21,24 +23,20 @@ function [jvars,jes] = mgev_joint_risk_metrics(varargin)
     ipr = ip.Results;
     l =  validate_input(ipr.l);
     k = ipr.k;
+    q = ipr.q(:).';
 
     nargoutchk(2,2);
 
-    [jvars,jes] = mgev_joint_risk_metrics_internal(l,k);
+    [jvars,jes] = mgev_joint_risk_metrics_internal(l,k,q);
 
 end
 
-function [jvars,jes] = mgev_joint_risk_metrics_internal(l,k)
+function [jvars,jes] = mgev_joint_risk_metrics_internal(l,k,q)
 
     persistent options;
-    persistent q;
 
     if (isempty(options))
         options = optimset(optimset(@fmincon),'Algorithm','sqp','Diagnostics','off','Display','off');
-    end
-
-    if (isempty(q))
-        q = [(0.900:0.025:0.975) 0.99];
     end
 
     [t,n] = size(l);

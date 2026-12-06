@@ -29,8 +29,8 @@ function validate_cross_entropy_result(result,dataset,settings)
     nc = n;
     k = 1;
 
-    if (n > 10)
-        nc = 6;
+    if (n > settings.FullLimit)
+        nc = settings.ReducedSize;
         k = 2 + isfield(dataset,'Capitalizations') + isfield(dataset,'Liabilities');
     end
 
@@ -42,7 +42,7 @@ function validate_cross_entropy_result(result,dataset,settings)
         membership = result.PortfolioMembership{j};
         require(is_numeric(membership,[t nc]),'PortfolioMembership');
 
-        if (n <= 10)
+        if (n <= settings.FullLimit)
             require(isequal(membership,repmat(1:n,t,1)),'PortfolioMembership');
         else
             for i = 1:t

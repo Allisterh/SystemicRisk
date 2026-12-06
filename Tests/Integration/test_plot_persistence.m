@@ -181,13 +181,13 @@ function test_reopened_dataset_sequence(test_case)
     dataset.Crises = struct('Type',"events",'Names',"Fixture crisis", ...
         'StartDates',dataset.Dates(10),'EndDates',dataset.Dates(10));
     dataset.Equity = abs(dataset.Returns);
-    analyze_dataset(dataset,21,@save_plot);
+    analyze_dataset(dataset,21,0.05,@save_plot);
 
     range_directory = fullfile(directory,'ranges');
     mkdir(range_directory);
     dataset.Crises = struct('Type',"ranges",'Names',"Fixture range", ...
         'StartDates',dataset.Dates(10),'EndDates',dataset.Dates(20));
-    analyze_dataset(dataset,21,@save_range_plot);
+    analyze_dataset(dataset,21,0.05,@save_range_plot);
 
     equity = smooth_data(dataset.Equity,21);
 

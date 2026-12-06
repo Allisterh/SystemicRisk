@@ -9,6 +9,10 @@
 % a = A float [0.01,0.10] representing the target quantile.
 % d = A float [0.1,0.6] representing the crisis threshold for the market index decline used to calculate the LRMES (optional, default=0.4).
 % car = A float [0.03,0.20] representing the capital adequacy ratio used to calculate SES and SRISK (optional, default=0.08).
+% dcc_q = An integer [1,Inf) representing the DCC innovation order (optional, default=1).
+% dcc_p = An integer [1,Inf) representing the DCC persistence order (optional, default=1).
+% arch_q = A positive integer or a vector of two positive integers representing the ARCH orders (optional, default=1).
+% garch_p = A positive integer or a vector of two positive integers representing the GARCH orders (optional, default=1).
 %
 % [OUTPUT]
 % beta = A column vector of floats [0,Inf) of length t representing the CAPM Beta.
@@ -34,6 +38,10 @@ function [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics(vara
         ip.addRequired('a',@(x)validateattributes(x,{'double'},{'real' 'finite' '>=' 0.01 '<=' 0.10 'scalar'}));
         ip.addOptional('d',0.4,@(x)validateattributes(x,{'double'},{'real' 'finite' '>=' 0.1 '<=' 0.6 'scalar'}));
         ip.addOptional('car',0.08,@(x)validateattributes(x,{'double'},{'real' 'finite' '>=' 0.03 '<=' 0.20 'scalar'}));
+        ip.addOptional('dcc_q',1);
+        ip.addOptional('dcc_p',1);
+        ip.addOptional('arch_q',1);
+        ip.addOptional('garch_p',1);
     end
 
     ip.parse(varargin{:});
@@ -43,14 +51,18 @@ function [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics(vara
     a = ipr.a;
     d = ipr.d;
     car = ipr.car;
+    dcc_q = ipr.dcc_q;
+    dcc_p = ipr.dcc_p;
+    arch_q = ipr.arch_q;
+    garch_p = ipr.garch_p;
 
     nargoutchk(8,8);
 
-    [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics_internal(r,cp,lb,lbr,sv,a,d,car);
+    [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics_internal(r,cp,lb,lbr,sv,a,d,car,dcc_q,dcc_p,arch_q,garch_p);
 
 end
 
-function [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics_internal(r,cp,lb,lbr,sv,a,d,car)
+function [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics_internal(r,cp,lb,lbr,sv,a,d,car,dcc_q,dcc_p,arch_q,garch_p)
 
     rm = r(:,1);
     rm_0 = rm - mean(rm);
@@ -58,7 +70,7 @@ function [beta,var,es,covar,dcovar,mes,ses,srisk] = cross_sectional_metrics_inte
     rf = r(:,2);
     rf_0 = rf - mean(rf);
 
-    [p,h] = dcc_gjrgarch(r);
+    [p,h] = dcc_gjrgarch(r,dcc_q,dcc_p,arch_q,garch_p);
     sm = sqrt(h(:,1));
     sf = sqrt(h(:,2));
     rho = squeeze(p(1,2,:));

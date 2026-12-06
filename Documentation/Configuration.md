@@ -79,6 +79,8 @@ Each configuration requires the following common fields in addition to the famil
 | `max_lag`             | `integer`             | Value in range `[0, 10]`.                       | The maximum lag order.                                                     |
 | `lag_selection`       | `string`              | One of `aic`, `bic`, `fixed`, `fpe` or `hqic`.  | The lag selection criterion.                                               |
 | `min_bubble_duration` | `integer` or `string` | Value in range `[3, ceil(0.2 × tᵢ)]` or `auto`. | The minimum bubble duration; `auto` corresponds to a sample-derived value. |
+| `iterations_fs` | `integer` | Integer greater than or equal to `2`. | Number of finite-sample simulations (default example: `2000`). |
+| `iterations_wb` | `integer` | Integer greater than or equal to `2`. | Number of wild bootstrap replications (default example: `500`). |
 
 ### 4.2. Component (`component`)
 
@@ -98,6 +100,7 @@ Each configuration requires the following common fields in addition to the famil
 | `window_length`        | `integer` | Value in range `[21, 252]`.    | The rolling window length.                              |
 | `granger_significance` | `decimal` | Value in range `(0.00, 0.10]`. | The Granger-causality significance level.               |
 | `robust_p_values`      | `boolean` | Either `true` or `false`.      | A flag indicating whether HAC-robust p-values are used. |
+| `hac_bandwidth_ratio` | `decimal` | Value in range `(0, 1]`. | HAC bandwidth as a sample fraction (`0.1`). |
 | `dci_threshold`        | `decimal` | Value in range `(0.00, 0.20]`. | The degree of connectedness plot threshold.             |
 
 ### 4.4. Cross-Entropy (`cross_entropy`)
@@ -109,6 +112,9 @@ Each configuration requires the following common fields in addition to the famil
 | `recovery_rate`         | `decimal` | Value in range `(0, 1]`.         | The recovery rate.                        |
 | `probability_weighting` | `string`  | Either `equal` or `exponential`. | The default-probability weighting method. |
 | `distribution`          | `string`  | Either `normal` or `student_t`.  | The CIMDO reference distribution.         |
+| `decay_factor` | `decimal` | Value in range `(0, 1)`. | Exponential probability weighting decay (`0.98`); used only for exponential weighting. |
+| `full_limit` | `integer` | Value in range `[2, 10]`. | Maximum full-universe portfolio size (`10`). |
+| `reduced_size` | `integer` | Even integer in range `[2, full_limit]`. | Ranked portfolio size (`6`). |
 
 ### 4.5. Cross-Quantilogram (`cross_quantilogram`)
 
@@ -136,6 +142,12 @@ Cross Quantilogram does not participate in comparative analysis.
 | `capital_adequacy_ratio`     | `decimal` | Value in range `[0.03, 0.20]`. | The capital adequacy ratio.                                                    |
 | `separate_accounts_fraction` | `decimal` | Value in range `[0.0, 1.0]`.   | The fraction of separate accounts retained in liabilities.                     |
 | `liability_roll_months`      | `integer` | Value in range `[0, 6]`.       | The liability roll interval in calendar months; `0` corresponds to no rolling. |
+| `dcc_q` | `integer` | Integer greater than or equal to `1`. | DCC innovation order (`1`). |
+| `dcc_p` | `integer` | Integer greater than or equal to `1`. | DCC persistence order (`1`). |
+| `arch_q` | `integer` | Integer greater than or equal to `1`. | Common ARCH order for market and firm (`1`). |
+| `garch_p` | `integer` | Integer greater than or equal to `1`. | Common GARCH order for market and firm (`1`). |
+
+The pre-default sample must support the configured DCC and GJR-GARCH orders; the runner rejects insufficient observations.
 
 The `separate_accounts_fraction` value applies only when `SeparateAccounts` is available.
 
@@ -145,6 +157,7 @@ The `separate_accounts_fraction` value applies only when `SeparateAccounts` is a
 | ------------------------------- | -------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `window_length`                 | `integer`            | Value in range `[21, 252]`.                       | The rolling window length.                                                           |
 | `option_pricing_model`          | `string`             | Either `black_scholes_merton` or `gram_charlier`. | The structural option pricing model.                                                 |
+| `time_to_maturity` | `decimal` | Positive number. | Structural default barrier maturity in years (`1`). |
 | `long_short_liabilities_ratio`  | `decimal` or `array` | Positive number or array of `N` positive numbers. | The long-term to short-term liabilities ratio.                                       |
 | `capital_adequacy_ratio`        | `decimal`            | Value in range `[0.03, 0.20]`.                    | The capital adequacy ratio.                                                          |
 | `systematic_factors`            | `integer`            | Value in range `[2, N]`.                          | The number of `Distress Insurance Premium` systematic factors.                       |
@@ -154,6 +167,7 @@ The `separate_accounts_fraction` value applies only when `SeparateAccounts` is a
 | `simulation_samples`            | `integer`            | Value in range `[50, 1000]`.                      | The `Distress Insurance Premium` simulation sample count.                            |
 | `simulation_iterations`         | `integer`            | Value in range `[5, 100]`.                        | The `Distress Insurance Premium` simulation iteration count.                         |
 | `scca_confidence_level`         | `decimal`            | Value in range `[0.90, 0.99]`.                    | The `Systemic Contingent Claims Analysis` confidence level.                          |
+| `scca_quantiles` | `array` | Non-empty, strictly increasing values in `[0.90, 1)`. | Joint VaR and expected shortfall estimation grid (`[0.90, 0.925, 0.95, 0.975, 0.99]`); at least one value must meet `scca_confidence_level`. |
 
 If `long_short_liabilities_ratio` is an array, its elements must follow the order of `FirmNames`.
 
@@ -167,6 +181,8 @@ If `long_short_liabilities_ratio` is an array, its elements must follow the orde
 | `medium_window_length`             | `integer` | Value in range `[21, 89]`.                                       | The medium window length.                                  |
 | `short_window_length`              | `integer` | Value in range `[5, 20]`.                                        | The short window length.                                   |
 | `mem_type`                         | `string`  | One of `baseline`, `asymmetric`, `asymmetric_power` or `spline`. | The `Illiquidity Measure` multiplicative error model.      |
+| `mem_q` | `integer` | Integer greater than or equal to `1`. | MEM first order (`1`). |
+| `mem_p` | `integer` | Integer greater than or equal to `1`. | MEM second order (`1`). |
 | `roll_sweeps`                      | `integer` | Integer greater than or equal to `500`.                          | The number of `Roll Implicit Spread` Gibbs sampler sweeps. |
 | `roll_initial_coefficient`         | `decimal` | Value in range `(0.0, ∞)`.                                       | The `Roll Implicit Spread` initial coefficient.            |
 | `roll_initial_innovation_variance` | `decimal` | Value in range `(0.0, ∞)`.                                       | The `Roll Implicit Spread` initial innovation variance.    |
@@ -198,7 +214,9 @@ At least one of `two_states`, `three_states` or `four_states` must be `true` whe
 | Name                     | Type      | Domain                         | Description                                                    |
 | ------------------------ | --------- | ------------------------------ | -------------------------------------------------------------- |
 | `window_length`          | `integer` | Value in range `[21, 252]`.    | The rolling window length.                                     |
-| `tail_fraction`          | `decimal` | Value in range `[0.05, 0.20]`. | The lower-tail fraction.                                       |
+| `tail_fraction`          | `decimal` | Value in range `[0.05, 0.20]`. | The selected-tail fraction.                                    |
+| `tail_direction` | `string` | Either `lower` or `upper`. | Direction for asymptotic dependence (`lower`); does not change FRM quantiles. |
+| `min_window_fraction` | `decimal` | Value in range `(0, 1)`. | Target minimum fraction of the sample for the expanded dependence window (`0.3`); effective window must be shorter than the sample. |
 | `initial_sample_penalty` | `decimal` | Value in range `[0.0, 1.0)`.   | The initial tail-dependence penalty multiplier.                |
 | `frm_quantile`           | `decimal` | Value in range `[0.01, 0.10]`. | The `Financial Risk Meter` quantile.                           |
 | `frm_max_steps`          | `integer` | Value in range `[50, 1000]`.   | The maximum number of `Financial Risk Meter` regression steps. |
@@ -231,6 +249,7 @@ At least one of `two_states`, `three_states` or `four_states` must be `true` whe
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `smoothing_window` | `integer` | The positive odd smoothing window for plotted series. |
+| `tests_significance` | `decimal` | Significance level in `(0, 1)` for dataset diagnostic tests (Shapiro, ARCH and Ljung–Box); supplied value `0.05`. |
 | `dataset` | `boolean` | Analyze the dataset before computation. |
 | `measures` | `array` | Zero or more case-sensitive identifiers from `measures`. Unknown identifiers are rejected. |
 | `comparison` | `boolean` | Analyze Comparison if it was successfully computed. |

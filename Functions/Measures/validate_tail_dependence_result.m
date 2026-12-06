@@ -15,8 +15,9 @@ function validate_tail_dependence_result(result,dataset,settings)
 
     [t,n] = size(dataset.Returns);
     bw = settings.WindowLength;
-    require(t > 2 * bw,'Invalid dataset dimensions for the rolling windows.');
-    require(isequal(result.EffectiveTailWindowLength,bw * max(2,ceil((0.3 * t) / bw))),'EffectiveTailWindowLength');
+    effective_bw = expand_rolling_window(t,bw,settings.MinWindowFraction);
+    require(t > effective_bw,'Invalid dataset dimensions for the rolling windows.');
+    require(isequal(result.EffectiveTailWindowLength,effective_bw),'EffectiveTailWindowLength');
 
     for i = 1:numel(detail)
         value = result.(detail{i});

@@ -70,11 +70,12 @@ function [ds,pair_arguments,frm_arguments] = prepare_execution(dataset,settings,
 
     [t,n] = size(dataset.Returns);
     bw = settings.WindowLength;
+    effective_bw = expand_rolling_window(t,bw,settings.MinWindowFraction);
 
     % The legacy dependence estimator expands the bandwidth by at least two.
     % Its rolling-window loop requires the expanded bandwidth to be below T.
-    if (t <= 2 * bw)
-        error('SystemicRisk:InvalidTailDependenceDataset','The legacy Tail Dependence runner requires more than twice the configured window length in observations.');
+    if (t <= effective_bw)
+        error('SystemicRisk:InvalidTailDependenceDataset','Tail Dependence requires more observations than the effective rolling window length.');
     end
 
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
@@ -100,9 +101,14 @@ function [ds,pair_arguments,frm_arguments] = prepare_execution(dataset,settings,
 
     pairs = nchoosek(1:n,2);
     pair_arguments = cell(size(pairs,1),1);
+    tail = 'L';
+
+    if (settings.TailDirection == "upper")
+        tail = 'U';
+    end
 
     for i = 1:size(pairs,1)
-        pair_arguments{i} = {returns(:,pairs(i,:)),bw,settings.TailFraction,settings.InitialSamplePenalty};
+        pair_arguments{i} = {returns(:,pairs(i,:)),bw,settings.TailFraction,settings.InitialSamplePenalty,tail,settings.MinWindowFraction};
     end
 
     frm_arguments = cell(n,1);
@@ -119,16 +125,15 @@ function [ds,pair_arguments,frm_arguments] = prepare_execution(dataset,settings,
     ds.T = t;
     ds.N = n;
     ds.Pairs = pairs;
-    % Equivalent to the legacy bandwidth expansion for T > 2 * BW.
-    ds.EffectiveTailWindowLength = bw * max(2,ceil((0.3 * t) / bw));
+    ds.EffectiveTailWindowLength = effective_bw;
 
 end
 
 %% PROCESS
 
-function values = compute_pair_task(returns,bw,f,pt)
+function values = compute_pair_task(returns,bw,f,pt,tail,min_window_fraction)
 
-    chi = asymptotic_tail_dependence(returns,'L',bw,f,pt);
+    chi = asymptotic_tail_dependence(returns,tail,bw,f,pt,min_window_fraction);
     values = reshape(chi(1,2,:),[],1);
 
 end

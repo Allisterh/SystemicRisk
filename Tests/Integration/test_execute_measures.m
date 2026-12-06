@@ -389,7 +389,7 @@ function test_connectedness_execution_round_trip(test_case)
     cross_group = dataset.Groups.Membership(:) ~= dataset.Groups.Membership;
 
     for i = 1:numel(windows)
-        am = causal_adjacency(windows{i},settings.GrangerSignificance,settings.RobustPValues);
+        am = causal_adjacency(windows{i},settings.GrangerSignificance,settings.RobustPValues,settings.HACBandwidthRatio);
         verifyEqual(test_case,result.AdjacencyMatrices{i},am);
         verifyEqual(test_case,result.DCI(i),sum(am(:)) / 12);
         verifyEqual(test_case,result.ConnectionsInOut(i),sum(am(:)) / 3);
@@ -780,7 +780,7 @@ function test_tail_dependence_execution_round_trip(test_case)
 
     % Compare the scheduled pair calculations with the full matrix estimator.
     returns = dataset.Returns;
-    [chi,~] = asymptotic_tail_dependence(returns,'L',settings.WindowLength,settings.TailFraction,settings.InitialSamplePenalty);
+    [chi,~] = asymptotic_tail_dependence(returns,'L',settings.WindowLength,settings.TailFraction,settings.InitialSamplePenalty,settings.MinWindowFraction);
     [achi,adr] = chi_metrics(chi);
     verifyTrue(test_case,isequaln(result.AverageChi,achi));
     verifyTrue(test_case,isequaln(result.AsymptoticDependenceRate,adr));
@@ -832,6 +832,28 @@ function test_tail_dependence_execution_round_trip(test_case)
     result.EffectiveTailWindowLength = 21;
     save(fullfile(directory,'tail_dependence.mat'),'result');
     verifyError(test_case,@()read_test_execution(test_case.TestData.Root,directory),'SystemicRisk:InvalidTailDependenceResult');
+
+end
+
+function test_tail_dependence_custom_parameters(test_case)
+
+    configuration = install_tail_dependence_dataset(test_case,false);
+    dataset = test_case.TestData.Dataset;
+    settings = configuration.Measures.TailDependence;
+    bw = settings.WindowLength;
+    fraction = 0.5;
+    verifyEqual(test_case,expand_rolling_window(size(dataset.Returns,1),bw,fraction),126);
+    [upper,upper_bar] = asymptotic_tail_dependence(dataset.Returns,'U',bw,settings.TailFraction,settings.InitialSamplePenalty,fraction);
+    [lower,lower_bar] = asymptotic_tail_dependence(-dataset.Returns,'L',bw,settings.TailFraction,settings.InitialSamplePenalty,fraction);
+    verifyEqual(test_case,isnan(upper),isnan(lower));
+    verifyEqual(test_case,isnan(upper_bar),isnan(lower_bar));
+    indices = isfinite(upper) & isfinite(lower);
+    verifyEqual(test_case,upper(indices),lower(indices),'AbsTol',1e-10);
+    indices = isfinite(upper_bar) & isfinite(lower_bar);
+    verifyEqual(test_case,upper_bar(indices),lower_bar(indices),'AbsTol',1e-10);
+
+    configuration.Measures.TailDependence.MinWindowFraction = 0.99;
+    verifyError(test_case,@()run_tail_dependence(dataset,configuration,[]),'SystemicRisk:InvalidTailDependenceDataset');
 
 end
 
@@ -2180,7 +2202,7 @@ function write_analysis_fixture(directory,name,body)
     cleanup = onCleanup(@()fclose(file_id));
 
     if (name == "analyze_dataset")
-        fprintf(file_id,'function %s(~,~,plotter)\n',name);
+        fprintf(file_id,'function %s(~,~,~,plotter)\n',name);
     else
         fprintf(file_id,'function %s(~,~,~,~,plotter)\n',name);
     end

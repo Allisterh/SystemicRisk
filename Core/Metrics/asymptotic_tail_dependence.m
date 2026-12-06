@@ -6,6 +6,7 @@
 % bw = An integer [21,252] representing the dimension of each rolling window (optional, default=252).
 % f = A float [0.05,0.20] representing the percentage of observations to be included in tails (optional, default=0.10).
 % pt = A float [0,1) representing the initial penantly term for underrepresented samples with respect to the bandwidth (optional, default=0.5).
+% min_window_fraction = A float (0,1) representing the target minimum rolling-window fraction of the sample (optional, default=0.3).
 %
 % [OUTPUT]
 % chi = A float n-by-n-by-t matrix [0,1] representing the Chi coefficients.
@@ -25,12 +26,13 @@ function [chi,chi_bar] = asymptotic_tail_dependence(varargin)
         ip.addOptional('bw',252,@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 21 '<=' 252 'scalar'}));
         ip.addOptional('f',0.10,@(x)validateattributes(x,{'double'},{'real' 'finite' '>=' 0.05 '<=' 0.2 'scalar'}));
         ip.addOptional('pt',0.5,@(x)validateattributes(x,{'double'},{'real' 'finite' '>=' 0 '<' 1 'scalar'}));
+        ip.addOptional('min_window_fraction',0.3);
     end
 
     ip.parse(varargin{:});
 
     ipr = ip.Results;
-    [data,bw] = validate_input(ipr.data,ipr.bw);
+    [data,bw] = validate_input(ipr.data,ipr.bw,ipr.min_window_fraction);
     tail = ipr.tail;
     f = ipr.f;
     pt = ipr.pt;
@@ -150,7 +152,7 @@ function [chi,chi_bar] = calculate_coefficients(data,tail,f)
 
 end
 
-function [data,bw] = validate_input(data,bw)
+function [data,bw] = validate_input(data,bw,min_window_fraction)
 
     [t,n] = size(data);
 
@@ -158,13 +160,6 @@ function [data,bw] = validate_input(data,bw)
         error('The value of ''data'' is invalid. Expected input to be a matrix with at least 2 columns.');
     end
 
-    for i = 2:ceil(t / bw)
-        bw_i = bw * i;
-
-        if ((bw_i / t) >= 0.3)
-            bw = bw_i;
-            break;
-        end
-    end
+    bw = expand_rolling_window(t,bw,min_window_fraction);
 
 end

@@ -130,7 +130,7 @@ function [results,results_directory] = execute_measures(configuration,dataset,pr
     try
         if (analysis.Dataset)
             [counts,errors] = execute_analysis("dataset",analysis_directory, ...
-                @(plotter)analyze_dataset(dataset,configuration.Analysis.SmoothingWindow,plotter));
+                @(plotter)analyze_dataset(dataset,configuration.Analysis.SmoothingWindow,configuration.Analysis.TestsSignificance,plotter));
             execution.PlotCounts(end+1) = counts;
             execution.Errors = [execution.Errors errors];
             execution.DatasetAnalyzed = counts.Saved > 0;

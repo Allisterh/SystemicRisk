@@ -84,18 +84,18 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
     task_arguments = cell(t,1);
 
     for i = 1:t
-        task_arguments{i} = {windows{i},settings.GrangerSignificance,settings.RobustPValues,order,gd,single_group};
+        task_arguments{i} = {windows{i},settings.GrangerSignificance,settings.RobustPValues,settings.HACBandwidthRatio,order,gd,single_group};
     end
 
 end
 
 %% PROCESS
 
-function window_results = compute_task(r,sst,rp,order,gd,single_group)
+function window_results = compute_task(r,sst,rp,hac_bandwidth_ratio,order,gd,single_group)
 
     window_results = struct();
 
-    am = causal_adjacency(r,sst,rp);
+    am = causal_adjacency(r,sst,rp,hac_bandwidth_ratio);
     window_results.AdjacencyMatrix = am;
 
     % The legacy metric expects contiguous group delimiters. Only its input

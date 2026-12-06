@@ -113,7 +113,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
     for i = 1:n
         len = sample_lengths(i);
 
-        if (len <= max([bwl size(sv,2)]))
+        if (len <= max([bwl size(sv,2) settings.MEMQ settings.MEMP]))
             error('SystemicRisk:InvalidLiquidityDataset','Firm %d has insufficient pre-default observations for the configured windows or covariates.',i);
         end
 
@@ -136,14 +136,14 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
         end
 
         ds.ObservationIndices{i} = indices;
-        task_arguments{i} = {p_i,r_i,v_i,cp_i,sv_i,bwl,bwm,bws,mem,mag,settings.RollSweeps,settings.RollInitialCoefficient,settings.RollInitialInnovationVariance,execution.RandomSeed,i};
+        task_arguments{i} = {p_i,r_i,v_i,cp_i,sv_i,bwl,bwm,bws,mem,mag,settings.MEMQ,settings.MEMP,settings.RollSweeps,settings.RollInitialCoefficient,settings.RollInitialInnovationVariance,execution.RandomSeed,i};
     end
 
 end
 
 %% PROCESS
 
-function task = compute_task(p,r,v,cp,sv,bwl,bwm,bws,mem,mag,w,c,s2,seed,firm_index)
+function task = compute_task(p,r,v,cp,sv,bwl,bwm,bws,mem,mag,mem_q,mem_p,w,c,s2,seed,firm_index)
 
     previous_stream = RandStream.getGlobalStream();
     cleanup_stream = onCleanup(@()RandStream.setGlobalStream(previous_stream));
@@ -151,7 +151,7 @@ function task = compute_task(p,r,v,cp,sv,bwl,bwm,bws,mem,mag,w,c,s2,seed,firm_in
     stream.Substream = firm_index;
     RandStream.setGlobalStream(stream);
 
-    [illiq,illiqc,knots] = illiq_indicator(r,v,sv,bwm,mem,mag);
+    [illiq,illiqc,knots] = illiq_indicator(r,v,sv,bwm,mem,mag,mem_q,mem_p);
     ris = roll_implicit_spread(p,bwl,w,c,s2);
     [hhlr,tr,vr] = liquidity_metrics(p,r,v,cp,bwl,bwm,bws);
 

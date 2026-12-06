@@ -13,6 +13,8 @@
 %   - 'HQIC' for Hannan-Quinn Information Criterion.
 % mbd = An integer [3,Inf) representing the minimum duration of a bubble in days (optional, default=NaN).
 %   If NaN is provided, then an optimal value based on the number of observations is used.
+% iterations_fs = An integer [2,Inf) representing the number of finite-sample simulations (optional, default=2000).
+% iterations_wb = An integer [2,Inf) representing the number of wild bootstrap replications (optional, default=500).
 %
 % [OUTPUT]
 % bsadfs = A vector of floats (-Inf,Inf) and NaN values of length t representing the backward supremum Augmented Dickey-Fuller statistics.
@@ -41,6 +43,8 @@ function [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection(varargin)
         ip.addOptional('lag_max',0,@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 0 '<=' 10 'scalar'}));
         ip.addOptional('lag_sel','FIX',@(x)any(validatestring(x,{'AIC' 'BIC' 'FIX' 'FPE' 'HQIC'})));
         ip.addOptional('mbd',NaN,@(x)validateattributes(x,{'double'},{'real' 'scalar'}));
+        ip.addOptional('iterations_fs',2000);
+        ip.addOptional('iterations_wb',500);
     end
 
     ip.parse(varargin{:});
@@ -51,14 +55,16 @@ function [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection(varargin)
     cvq = ipr.cvq;
     lag_max = ipr.lag_max;
     lag_sel = ipr.lag_sel;
+    iterations_fs = ipr.iterations_fs;
+    iterations_wb = ipr.iterations_wb;
 
     nargoutchk(4,4);
 
-    [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection_internal(p,cvm,cvq,lag_max,lag_sel,mbd);
+    [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection_internal(p,cvm,cvq,lag_max,lag_sel,mbd,iterations_fs,iterations_wb);
 
 end
 
-function [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection_internal(y,cvm,cvq,lag_max,lag_sel,mbd)
+function [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection_internal(y,cvm,cvq,lag_max,lag_sel,mbd,iterations_fs,iterations_wb)
 
     t = numel(y);
 
@@ -68,9 +74,9 @@ function [bsadfs,cvs,detection,breakdown] = psy_bubbles_detection_internal(y,cvm
     bsadfs = psy_test(y,w,lag_max,lag_sel);
 
     if (strcmp(cvm,'FS'))
-        cvs = critical_values_fs(t,w,cvq,lag_max,lag_sel);
+        cvs = critical_values_fs(t,w,cvq,lag_max,lag_sel,iterations_fs);
     else
-        cvs = critical_values_wb(y,w,cvq,lag_max,lag_sel);
+        cvs = critical_values_wb(y,w,cvq,lag_max,lag_sel,iterations_wb);
     end
 
     filler = NaN(w - 1,1);
@@ -276,9 +282,8 @@ function [b,e,stat,lag] = adf(res,y,lag_max,lag_sel)
 
 end
 
-function cvs = critical_values_fs(t,w,cvq,lag_max,lag_sel)
+function cvs = critical_values_fs(t,w,cvq,lag_max,lag_sel,m)
 
-    m = 2000;
     y = cumsum(randn(t,m) + (1 / t));
 
     z = zeros(m,t - w + 1);
@@ -291,9 +296,8 @@ function cvs = critical_values_fs(t,w,cvq,lag_max,lag_sel)
 
 end
 
-function cvs = critical_values_wb(y,w,cvq,lag_max,lag_sel)
+function cvs = critical_values_wb(y,w,cvq,lag_max,lag_sel,m)
 
-    m = 500;
     t = numel(y);
 
     [b,e,~,lag] = adf(true,y,lag_max,lag_sel);

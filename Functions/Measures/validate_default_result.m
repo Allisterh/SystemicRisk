@@ -77,7 +77,7 @@ function validate_default_result(result,dataset,settings)
 
     indices = extract_rolling_windows((1:t).',settings.WindowLength);
     require(isequal(result.ObservationIndices,indices(:)),'ObservationIndices');
-    q = [(0.900:0.025:0.975) 0.99];
+    q = settings.SCCAQuantiles;
     q = q(q >= settings.SCCAConfidenceLevel);
     require(isequal(result.SCCAQuantiles,q),'SCCAQuantiles');
     require(is_numeric(result.SCCAJVaRs,[t numel(q)]),'SCCAJVaRs');

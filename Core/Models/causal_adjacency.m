@@ -2,6 +2,7 @@
 % r = A float t-by-n matrix (-Inf,Inf) representing the logarithmic returns.
 % sst = A float (0.0,0.1] representing the statistical significance threshold for the linear Granger-causality test (optional, default=0.05).
 % rp = A boolean indicating whether to use robust p-values for the linear Granger-causality test (optional, default=false).
+% hac_bandwidth_ratio = A float (0,1] representing the HAC bandwidth as a fraction of the sample length (optional, default=0.1).
 %
 % [OUTPUT]
 % am = A binary n-by-n matrix {0;1} representing the adjcency matrix.
@@ -15,6 +16,7 @@ function am = causal_adjacency(varargin)
         ip.addRequired('r',@(x)validateattributes(x,{'double'},{'real' '2d' 'nonempty'}));
         ip.addOptional('sst',0.05,@(x)validateattributes(x,{'double'},{'real' 'finite' '>' 0 '<=' 0.1 'scalar'}));
         ip.addOptional('rp',false,@(x)validateattributes(x,{'logical'},{'scalar'}));
+        ip.addOptional('hac_bandwidth_ratio',0.1);
     end
 
     ip.parse(varargin{:});
@@ -23,14 +25,15 @@ function am = causal_adjacency(varargin)
     r = validate_input(ipr.r);
     sst = ipr.sst;
     rp = ipr.rp;
+    hac_bandwidth_ratio = ipr.hac_bandwidth_ratio;
 
     nargoutchk(1,1);
 
-    am = causal_adjacency_internal(r,sst,rp);
+    am = causal_adjacency_internal(r,sst,rp,hac_bandwidth_ratio);
 
 end
 
-function am = causal_adjacency_internal(r,sst,rp)
+function am = causal_adjacency_internal(r,sst,rp,hac_bandwidth_ratio)
 
     n = size(r,2);
 
@@ -55,11 +58,11 @@ function am = causal_adjacency_internal(r,sst,rp)
 
     if (rp)
         for y = 1:k
-            [~,pvals(y)] = linear_granger_causality(r_in{y},r_out{y});
+            [~,pvals(y)] = linear_granger_causality(r_in{y},r_out{y},hac_bandwidth_ratio);
         end
     else
         for y = 1:k
-            [pvals(y),~] = linear_granger_causality(r_in{y},r_out{y});
+            [pvals(y),~] = linear_granger_causality(r_in{y},r_out{y},hac_bandwidth_ratio);
         end
     end
 
@@ -89,13 +92,13 @@ function [b,c,r] = hac_regression(y,x,ratio)
 
 end
 
-function [pval,pval_robust] = linear_granger_causality(in,out)
+function [pval,pval_robust] = linear_granger_causality(in,out,hac_bandwidth_ratio)
 
     t = length(in);
     y = out(2:t,1);
     x = [out(1:t-1) in(1:t-1)];
 
-    [b,c,r] = hac_regression(y,x,0.1);
+    [b,c,r] = hac_regression(y,x,hac_bandwidth_ratio);
 
     xxi = inv(x.' * x);
     s2 = (r.' * r) / (t - 3);

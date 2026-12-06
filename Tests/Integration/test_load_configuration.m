@@ -38,6 +38,23 @@ function test_valid_configuration(test_case)
     verifyFalse(test_case,isfield(configuration.Measures.Component,'Compare'));
     verifyEqual(test_case,numel(fieldnames(configuration.Measures)),11);
     verifyEqual(test_case,configuration.Measures.Default.MinimumUniqueness,0.005);
+    verifyEqual(test_case,configuration.Measures.BubblesDetection.IterationsFS,2000);
+    verifyEqual(test_case,configuration.Measures.BubblesDetection.IterationsWB,500);
+    verifyEqual(test_case,configuration.Measures.Connectedness.HACBandwidthRatio,0.1);
+    verifyEqual(test_case,configuration.Measures.CrossEntropy.DecayFactor,0.98);
+    verifyEqual(test_case,configuration.Measures.CrossEntropy.FullLimit,10);
+    verifyEqual(test_case,configuration.Measures.CrossEntropy.ReducedSize,6);
+    verifyEqual(test_case,configuration.Measures.CrossSectional.DCCQ,1);
+    verifyEqual(test_case,configuration.Measures.CrossSectional.DCCP,1);
+    verifyEqual(test_case,configuration.Measures.CrossSectional.ARCHQ,1);
+    verifyEqual(test_case,configuration.Measures.CrossSectional.GARCHP,1);
+    verifyEqual(test_case,configuration.Measures.Default.TimeToMaturity,1);
+    verifyEqual(test_case,configuration.Measures.Default.SCCAQuantiles,[0.90 0.925 0.95 0.975 0.99]);
+    verifyEqual(test_case,configuration.Measures.Liquidity.MEMQ,1);
+    verifyEqual(test_case,configuration.Measures.Liquidity.MEMP,1);
+    verifyEqual(test_case,configuration.Measures.TailDependence.TailDirection,"lower");
+    verifyEqual(test_case,configuration.Measures.TailDependence.MinWindowFraction,0.3);
+    verifyEqual(test_case,configuration.Analysis.TestsSignificance,0.05);
     verifyTrue(test_case,configuration.Analysis.Dataset);
     verifyTrue(test_case,configuration.Analysis.Comparison);
     verifyEqual(test_case,configuration.Analysis.Measures,["bubbles_detection","component","connectedness","cross_entropy", ...
@@ -221,6 +238,105 @@ function test_smoothing_window(test_case)
         raw.analysis.smoothing_window = value;
         verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:InvalidConfigurationValue');
     end
+
+end
+
+function test_model_parameters(test_case)
+
+    raw = jsondecode(test_case.TestData.Source);
+    raw.measures.bubbles_detection.iterations_fs = 20;
+    raw.measures.bubbles_detection.iterations_wb = 10;
+    raw.measures.connectedness.hac_bandwidth_ratio = 0.2;
+    raw.measures.cross_entropy.decay_factor = 0.9;
+    raw.measures.cross_entropy.full_limit = 8;
+    raw.measures.cross_entropy.reduced_size = 4;
+    raw.measures.cross_sectional.dcc_q = 2;
+    raw.measures.cross_sectional.dcc_p = 2;
+    raw.measures.cross_sectional.arch_q = 2;
+    raw.measures.cross_sectional.garch_p = 2;
+    raw.measures.default.time_to_maturity = 0.5;
+    raw.measures.default.scca_quantiles = [0.91 0.96 0.98];
+    raw.measures.liquidity.mem_q = 2;
+    raw.measures.liquidity.mem_p = 2;
+    raw.measures.tail_dependence.tail_direction = 'upper';
+    raw.measures.tail_dependence.min_window_fraction = 0.4;
+    raw.analysis.tests_significance = 0.01;
+    configuration = load_source(test_case,jsonencode(raw));
+    verifyEqual(test_case,configuration.Measures.BubblesDetection.IterationsFS,20);
+    verifyEqual(test_case,configuration.Measures.BubblesDetection.IterationsWB,10);
+    verifyEqual(test_case,configuration.Measures.Connectedness.HACBandwidthRatio,0.2);
+    verifyEqual(test_case,configuration.Measures.CrossEntropy.DecayFactor,0.9);
+    verifyEqual(test_case,configuration.Measures.CrossEntropy.FullLimit,8);
+    verifyEqual(test_case,configuration.Measures.CrossEntropy.ReducedSize,4);
+    verifyEqual(test_case,configuration.Measures.CrossSectional.DCCQ,2);
+    verifyEqual(test_case,configuration.Measures.CrossSectional.DCCP,2);
+    verifyEqual(test_case,configuration.Measures.CrossSectional.ARCHQ,2);
+    verifyEqual(test_case,configuration.Measures.CrossSectional.GARCHP,2);
+    verifyEqual(test_case,configuration.Measures.Default.TimeToMaturity,0.5);
+    verifyEqual(test_case,configuration.Measures.Default.SCCAQuantiles,[0.91 0.96 0.98]);
+    verifyEqual(test_case,configuration.Measures.Liquidity.MEMQ,2);
+    verifyEqual(test_case,configuration.Measures.Liquidity.MEMP,2);
+    verifyEqual(test_case,configuration.Measures.TailDependence.TailDirection,"upper");
+    verifyEqual(test_case,configuration.Measures.TailDependence.MinWindowFraction,0.4);
+    verifyEqual(test_case,configuration.Analysis.TestsSignificance,0.01);
+
+end
+
+function test_invalid_model_parameters(test_case)
+
+    values = {
+        'bubbles_detection' 'iterations_fs' 1
+        'bubbles_detection' 'iterations_wb' 2.5
+        'connectedness' 'hac_bandwidth_ratio' 0
+        'cross_entropy' 'decay_factor' 1
+        'cross_entropy' 'full_limit' 11
+        'cross_entropy' 'reduced_size' 1
+        'cross_sectional' 'dcc_q' 0
+        'cross_sectional' 'dcc_p' 1.5
+        'cross_sectional' 'arch_q' '1'
+        'cross_sectional' 'garch_p' true
+        'default' 'time_to_maturity' 0
+        'liquidity' 'mem_q' 0
+        'liquidity' 'mem_p' 1.5
+        'tail_dependence' 'tail_direction' 'both'
+        'tail_dependence' 'min_window_fraction' 1
+    };
+
+    for i = 1:size(values,1)
+        raw = jsondecode(test_case.TestData.Source);
+        raw.measures.(values{i,1}).(values{i,2}) = values{i,3};
+        verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:InvalidValue');
+    end
+
+    raw = jsondecode(test_case.TestData.Source);
+    raw.analysis.tests_significance = 1;
+    verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:InvalidValue');
+
+    raw = jsondecode(test_case.TestData.Source);
+    raw.measures.cross_entropy.reduced_size = 5;
+    verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:InvalidConfigurationValue');
+    raw.measures.cross_entropy.reduced_size = 6;
+    raw.measures.cross_entropy.full_limit = 4;
+    verifyError(test_case,@()load_source(test_case,jsonencode(raw)),'SystemicRisk:InvalidConfigurationValue');
+
+end
+
+function test_scca_quantiles(test_case)
+
+    original = '"scca_quantiles": [0.90, 0.925, 0.95, 0.975, 0.99]';
+    source = replace_once(test_case.TestData.Source,original,'"scca_quantiles": [0.97]');
+    configuration = load_source(test_case,source);
+    verifyEqual(test_case,configuration.Measures.Default.SCCAQuantiles,0.97);
+
+    invalid = {'0.97','[]','[0.97, 0.96]','[0.97, 0.97]','[0.91, 0.94]','[[0.97]]','[true]'};
+
+    for i = 1:numel(invalid)
+        source = replace_once(test_case.TestData.Source,original,['"scca_quantiles": ' invalid{i}]);
+        verifyError(test_case,@()load_source(test_case,source),'SystemicRisk:InvalidConfigurationValue');
+    end
+
+    source = replace_once(test_case.TestData.Source,original,'"scca_quantiles": [1]');
+    verifyError(test_case,@()load_source(test_case,source),'SystemicRisk:InvalidValue');
 
 end
 
