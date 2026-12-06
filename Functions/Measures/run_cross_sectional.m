@@ -92,7 +92,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
     for i = 1:n
         len = sample_lengths(i);
 
-        if (len < max([5 size(sv,2) + 3 settings.DCCQ + settings.DCCP + 1 2 * settings.ARCHQ + settings.GARCHP + 2]))
+        if (len < max([5 size(sv,2) + 3 settings.DCCQ + settings.DCCP + 1 max(2 * settings.ARCHQ + settings.GARCHP + 2)]))
             error('SystemicRisk:InvalidCrossSectionalDataset','Firm %d has insufficient pre-default observations.',i);
         end
 

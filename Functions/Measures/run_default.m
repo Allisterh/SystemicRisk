@@ -133,7 +133,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
     ds.FirmObservationIndices = cell(n,1);
     ds.SCCAObservationIndices = cell(n,1);
     ds.ObservationIndices = extract_rolling_windows((1:t).',ds.BW);
-    q = settings.SCCAQuantiles;
+    q = [(0.900:0.025:0.975) 0.99];
     ds.SCCAQuantiles = q(q >= settings.SCCAConfidenceLevel);
     task_arguments = cell(n,1);
 
@@ -238,12 +238,12 @@ function task_arguments = prepare_systemic_tasks(ds,result,settings,seed)
 
     for i = 1:ds.T
         indices = ds.ObservationIndices{i};
-        task_arguments{i} = {r(indices,:),cds(i,:),lb(i,:),settings.SystematicFactors,settings.LossGivenDefault,settings.ImportanceSamplingThreshold,settings.SimulationSamples,settings.SimulationIterations,settings.MinimumUniqueness,cl(indices,:),settings.SCCAConfidenceLevel,ds.SCCAQuantiles,seed,i};
+        task_arguments{i} = {r(indices,:),cds(i,:),lb(i,:),settings.SystematicFactors,settings.LossGivenDefault,settings.ImportanceSamplingThreshold,settings.SimulationSamples,settings.SimulationIterations,settings.MinimumUniqueness,cl(indices,:),settings.SCCAConfidenceLevel,numel(ds.SCCAQuantiles),seed,i};
     end
 
 end
 
-function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,cl,k,q,seed,window_index)
+function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,cl,k,nq,seed,window_index)
 
     previous_stream = RandStream.getGlobalStream();
     cleanup_stream = onCleanup(@()RandStream.setGlobalStream(previous_stream));
@@ -253,7 +253,7 @@ function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,c
 
     task = struct();
     task.DIP = NaN;
-    task.SCCAJVaRs = NaN(1,numel(q));
+    task.SCCAJVaRs = NaN(1,nq);
     task.SCCAJES = NaN;
 
     % Pass only eligible firms to DIP, since its input parser rejects NaN CDS
@@ -269,10 +269,10 @@ function task = compute_systemic_task(r,cds,lb,f,lgd,l,c,it,minimum_uniqueness,c
     cl = cl(:,any(cl ~= 0,1));
 
     if (isempty(cl))
-        task.SCCAJVaRs = zeros(1,numel(q));
+        task.SCCAJVaRs = zeros(1,nq);
         task.SCCAJES = 0;
     elseif (all(isfinite(cl),'all') && all(std(cl,0,1) > 0))
-        [task.SCCAJVaRs,task.SCCAJES] = mgev_joint_risk_metrics(cl,k,q);
+        [task.SCCAJVaRs,task.SCCAJES] = mgev_joint_risk_metrics(cl,k);
     end
 
 end

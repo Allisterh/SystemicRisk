@@ -82,8 +82,7 @@
       "importance_sampling_threshold": 0.1,
       "simulation_samples": 100,
       "simulation_iterations": 5,
-      "scca_confidence_level": 0.95,
-      "scca_quantiles": [0.90, 0.925, 0.95, 0.975, 0.99]
+      "scca_confidence_level": 0.95
     },
     "liquidity": {
       "enabled": false,

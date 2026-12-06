@@ -841,8 +841,8 @@ function test_tail_dependence_custom_parameters(test_case)
     dataset = test_case.TestData.Dataset;
     settings = configuration.Measures.TailDependence;
     bw = settings.WindowLength;
-    fraction = 0.5;
-    verifyEqual(test_case,expand_rolling_window(size(dataset.Returns,1),bw,fraction),126);
+    fraction = 0.20;
+    verifyEqual(test_case,expand_rolling_window(size(dataset.Returns,1),bw,fraction),63);
     [upper,upper_bar] = asymptotic_tail_dependence(dataset.Returns,'U',bw,settings.TailFraction,settings.InitialSamplePenalty,fraction);
     [lower,lower_bar] = asymptotic_tail_dependence(-dataset.Returns,'L',bw,settings.TailFraction,settings.InitialSamplePenalty,fraction);
     verifyEqual(test_case,isnan(upper),isnan(lower));
@@ -852,7 +852,8 @@ function test_tail_dependence_custom_parameters(test_case)
     indices = isfinite(upper_bar) & isfinite(lower_bar);
     verifyEqual(test_case,upper_bar(indices),lower_bar(indices),'AbsTol',1e-10);
 
-    configuration.Measures.TailDependence.MinWindowFraction = 0.99;
+    configuration.Measures.TailDependence.MinWindowFraction = 0.30;
+    configuration.Measures.TailDependence.WindowLength = 126;
     verifyError(test_case,@()run_tail_dependence(dataset,configuration,[]),'SystemicRisk:InvalidTailDependenceDataset');
 
 end
@@ -1484,6 +1485,12 @@ function test_cross_sectional_invalid_dataset(test_case)
 
     configuration = install_cross_sectional_dataset(test_case,false);
     dataset = test_case.TestData.Dataset;
+    alternative = configuration;
+    alternative.Measures.CrossSectional.ARCHQ = [1 252];
+    verifyError(test_case,@()run_cross_sectional(dataset,alternative,[]),'SystemicRisk:InvalidCrossSectionalDataset');
+    alternative = configuration;
+    alternative.Measures.CrossSectional.GARCHP = [252 1];
+    verifyError(test_case,@()run_cross_sectional(dataset,alternative,[]),'SystemicRisk:InvalidCrossSectionalDataset');
     missing = rmfield(dataset,{'Liabilities','Assets','Equity'});
     verifyError(test_case,@()run_cross_sectional(missing,configuration,[]),'SystemicRisk:InvalidCrossSectionalDataset');
     missing = rmfield(dataset,'Capitalizations');

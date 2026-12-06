@@ -79,8 +79,8 @@ Each configuration requires the following common fields in addition to the famil
 | `max_lag`             | `integer`             | Value in range `[0, 10]`.                       | The maximum lag order.                                                     |
 | `lag_selection`       | `string`              | One of `aic`, `bic`, `fixed`, `fpe` or `hqic`.  | The lag selection criterion.                                               |
 | `min_bubble_duration` | `integer` or `string` | Value in range `[3, ceil(0.2 × tᵢ)]` or `auto`. | The minimum bubble duration; `auto` corresponds to a sample-derived value. |
-| `iterations_fs` | `integer` | Integer greater than or equal to `2`. | Number of finite-sample simulations (default example: `2000`). |
-| `iterations_wb` | `integer` | Integer greater than or equal to `2`. | Number of wild bootstrap replications (default example: `500`). |
+| `iterations_fs` | `integer` | Value in range `[100, 10000]`. | Number of finite-sample simulations (default example: `2000`). |
+| `iterations_wb` | `integer` | Value in range `[100, 10000]`. | Number of wild bootstrap replications (default example: `500`). |
 
 ### 4.2. Component (`component`)
 
@@ -100,7 +100,7 @@ Each configuration requires the following common fields in addition to the famil
 | `window_length`        | `integer` | Value in range `[21, 252]`.    | The rolling window length.                              |
 | `granger_significance` | `decimal` | Value in range `(0.00, 0.10]`. | The Granger-causality significance level.               |
 | `robust_p_values`      | `boolean` | Either `true` or `false`.      | A flag indicating whether HAC-robust p-values are used. |
-| `hac_bandwidth_ratio` | `decimal` | Value in range `(0, 1]`. | HAC bandwidth as a sample fraction (`0.1`). |
+| `hac_bandwidth_ratio` | `decimal` | Value in range `[0.05, 0.20]`. | HAC bandwidth as a sample fraction (`0.1`). |
 | `dci_threshold`        | `decimal` | Value in range `(0.00, 0.20]`. | The degree of connectedness plot threshold.             |
 
 ### 4.4. Cross-Entropy (`cross_entropy`)
@@ -113,8 +113,8 @@ Each configuration requires the following common fields in addition to the famil
 | `probability_weighting` | `string`  | Either `equal` or `exponential`. | The default-probability weighting method. |
 | `distribution`          | `string`  | Either `normal` or `student_t`.  | The CIMDO reference distribution.         |
 | `decay_factor` | `decimal` | Value in range `(0, 1)`. | Exponential probability weighting decay (`0.98`); used only for exponential weighting. |
-| `full_limit` | `integer` | Value in range `[2, 10]`. | Maximum full-universe portfolio size (`10`). |
-| `reduced_size` | `integer` | Even integer in range `[2, full_limit]`. | Ranked portfolio size (`6`). |
+| `full_limit` | `integer` | Value in range `[10, 14]`. | Maximum full-universe portfolio size (`10`). |
+| `reduced_size` | `integer` | One of `4`, `6` or `8`. | Ranked portfolio size (`6`). |
 
 ### 4.5. Cross-Quantilogram (`cross_quantilogram`)
 
@@ -144,8 +144,8 @@ Cross Quantilogram does not participate in comparative analysis.
 | `liability_roll_months`      | `integer` | Value in range `[0, 6]`.       | The liability roll interval in calendar months; `0` corresponds to no rolling. |
 | `dcc_q` | `integer` | Integer greater than or equal to `1`. | DCC innovation order (`1`). |
 | `dcc_p` | `integer` | Integer greater than or equal to `1`. | DCC persistence order (`1`). |
-| `arch_q` | `integer` | Integer greater than or equal to `1`. | Common ARCH order for market and firm (`1`). |
-| `garch_p` | `integer` | Integer greater than or equal to `1`. | Common GARCH order for market and firm (`1`). |
+| `arch_q` | `integer` or `array` | Positive integer or array of two positive integers. | ARCH order for market and firm, respectively; a scalar applies to both (`1`). |
+| `garch_p` | `integer` or `array` | Positive integer or array of two positive integers. | GARCH order for market and firm, respectively; a scalar applies to both (`1`). |
 
 The pre-default sample must support the configured DCC and GJR-GARCH orders; the runner rejects insufficient observations.
 
@@ -167,7 +167,8 @@ The `separate_accounts_fraction` value applies only when `SeparateAccounts` is a
 | `simulation_samples`            | `integer`            | Value in range `[50, 1000]`.                      | The `Distress Insurance Premium` simulation sample count.                            |
 | `simulation_iterations`         | `integer`            | Value in range `[5, 100]`.                        | The `Distress Insurance Premium` simulation iteration count.                         |
 | `scca_confidence_level`         | `decimal`            | Value in range `[0.90, 0.99]`.                    | The `Systemic Contingent Claims Analysis` confidence level.                          |
-| `scca_quantiles` | `array` | Non-empty, strictly increasing values in `[0.90, 1)`. | Joint VaR and expected shortfall estimation grid (`[0.90, 0.925, 0.95, 0.975, 0.99]`); at least one value must meet `scca_confidence_level`. |
+
+SCCA uses the fixed quantile grid `[0.90, 0.925, 0.95, 0.975, 0.99]`, retaining values greater than or equal to `scca_confidence_level`.
 
 If `long_short_liabilities_ratio` is an array, its elements must follow the order of `FirmNames`.
 
@@ -216,7 +217,7 @@ At least one of `two_states`, `three_states` or `four_states` must be `true` whe
 | `window_length`          | `integer` | Value in range `[21, 252]`.    | The rolling window length.                                     |
 | `tail_fraction`          | `decimal` | Value in range `[0.05, 0.20]`. | The selected-tail fraction.                                    |
 | `tail_direction` | `string` | Either `lower` or `upper`. | Direction for asymptotic dependence (`lower`); does not change FRM quantiles. |
-| `min_window_fraction` | `decimal` | Value in range `(0, 1)`. | Target minimum fraction of the sample for the expanded dependence window (`0.3`); effective window must be shorter than the sample. |
+| `min_window_fraction` | `decimal` | Value in range `[0.10, 0.30]`. | Target minimum fraction of the sample for the expanded dependence window (`0.3`); effective window must be shorter than the sample. |
 | `initial_sample_penalty` | `decimal` | Value in range `[0.0, 1.0)`.   | The initial tail-dependence penalty multiplier.                |
 | `frm_quantile`           | `decimal` | Value in range `[0.01, 0.10]`. | The `Financial Risk Meter` quantile.                           |
 | `frm_max_steps`          | `integer` | Value in range `[50, 1000]`.   | The maximum number of `Financial Risk Meter` regression steps. |

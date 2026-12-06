@@ -25,8 +25,8 @@ function configuration = load_configuration(project_root,configuration_path)
     configuration_path = resolve_path(configuration_path,project_root);
 
     source = read_utf8_file(configuration_path);
-    [raw,ratio_array,analysis_array,quantiles_array] = decode_configuration(source);
-    configuration = validate_configuration(raw,ratio_array,analysis_array,quantiles_array);
+    [raw,ratio_array,analysis_array] = decode_configuration(source);
+    configuration = validate_configuration(raw,ratio_array,analysis_array);
 
     configuration.Execution.Dataset = resolve_path(configuration.Execution.Dataset,project_root);
     configuration.Execution.OutputDirectory = resolve_path(configuration.Execution.OutputDirectory,project_root);
@@ -35,7 +35,7 @@ end
 
 %% JSON DECODING
 
-function [raw,ratio_array,analysis_array,quantiles_array] = decode_configuration(source)
+function [raw,ratio_array,analysis_array] = decode_configuration(source)
 
     % Inspect member names and array/null tokens before jsondecode can
     % normalize them. Guard strict token syntax and a single complete value.
@@ -45,7 +45,6 @@ function [raw,ratio_array,analysis_array,quantiles_array] = decode_configuration
     scope_names = {};
     ratio_array = false;
     analysis_array = false;
-    quantiles_array = false;
     invalid_array = false;
     contains_null = false;
     number_pattern = '-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?';
@@ -104,17 +103,20 @@ function [raw,ratio_array,analysis_array,quantiles_array] = decode_configuration
                     scope_names(end) = [];
                 end
             case '['
-                % Only the liability ratio, SCCA quantiles and analysis measure
-                % selection accept arrays. Preserve the distinction from scalars.
+                % Only the liability ratio, ARCH/GARCH orders and analysis
+                % measure selection accept arrays. Preserve scalar distinctions.
                 if (i >= 3 && strcmp(tokens{i - 1},':') && startsWith(tokens{i - 2},'"'))
                     key = jsondecode(tokens{i - 2});
                     closing = find(strcmp(tokens(i + 1:end),']'),1,'first');
 
                     if (strcmp(key,'long_short_liabilities_ratio') && ~isempty(closing) && ~isempty(regexp(source(starts(i):ends(i + closing)),array_pattern,'once')))
                         ratio_array = true;
-                    elseif (isequal(scope_names,{'','measures','default'}) && strcmp(key,'scca_quantiles') && ...
-                            ~isempty(closing) && ~isempty(regexp(source(starts(i):ends(i + closing)),array_pattern,'once')))
-                        quantiles_array = true;
+                    elseif (isequal(scope_names,{'','measures','cross_sectional'}) && any(strcmp(key,{'arch_q','garch_p'})))
+                        % Reject singleton, nested and nonnumeric arrays before jsondecode.
+                        order_pattern = ['^\[\s*' number_pattern '\s*,\s*' number_pattern '\s*\]$'];
+                        if (isempty(closing) || isempty(regexp(source(starts(i):ends(i + closing)),order_pattern,'once')))
+                            invalid_array = true;
+                        end
                     elseif (numel(scope_names) == 2 && strcmp(scope_names{end},'analysis') && strcmp(key,'measures') && ...
                             ~isempty(closing) && ~isempty(regexp(source(starts(i):ends(i + closing)),text_array_pattern,'once')))
                         analysis_array = true;
@@ -150,7 +152,7 @@ function [raw,ratio_array,analysis_array,quantiles_array] = decode_configuration
     end
 
     if (invalid_array)
-        invalid_configuration_value('configuration','only long_short_liabilities_ratio and scca_quantiles accept flat numeric arrays and analysis.measures a flat string array');
+        invalid_configuration_value('configuration','only long_short_liabilities_ratio, cross_sectional.arch_q and cross_sectional.garch_p accept flat numeric arrays and analysis.measures a flat string array');
     end
 
 end
@@ -162,7 +164,7 @@ end
 % [NOTES]
 % Paths are not resolved here; dataset-dependent and environment checks are separate.
 
-function configuration = validate_configuration(raw,ratio_array,analysis_array,quantiles_array)
+function configuration = validate_configuration(raw,ratio_array,analysis_array)
 
     validate_fields(raw,{'execution','measures','comparison','analysis'},'configuration');
 
@@ -205,8 +207,8 @@ function configuration = validate_configuration(raw,ratio_array,analysis_array,q
         'max_lag'             'MaxLag'            @(v,p)validate_number(v,p,0,10,true,true,true)
         'lag_selection'       'LagSelection'      @(v,p)validate_enum(v,p,["aic","bic","fixed","fpe","hqic"])
         'min_bubble_duration' 'MinBubbleDuration' @(v,p)validate_configuration_integer_or_auto(v,p,3)
-        'iterations_fs'       'IterationsFS'      @(v,p)validate_number(v,p,2,Inf,true,false,true)
-        'iterations_wb'       'IterationsWB'      @(v,p)validate_number(v,p,2,Inf,true,false,true)
+        'iterations_fs'       'IterationsFS'      @(v,p)validate_number(v,p,100,10000,true,true,true)
+        'iterations_wb'       'IterationsWB'      @(v,p)validate_number(v,p,100,10000,true,true,true)
     }]);
 
     configuration.Measures.Component = validate_configuration_section(raw.measures.component,'measures.component',[common; {
@@ -222,7 +224,7 @@ function configuration = validate_configuration(raw,ratio_array,analysis_array,q
         'window_length'        'WindowLength'        @(v,p)validate_number(v,p,21,252,true,true,true)
         'granger_significance' 'GrangerSignificance' @(v,p)validate_number(v,p,0.00,0.10,false,true,false)
         'robust_p_values'      'RobustPValues'       @validate_boolean
-        'hac_bandwidth_ratio'  'HACBandwidthRatio'   @(v,p)validate_number(v,p,0,1,false,true,false)
+        'hac_bandwidth_ratio'  'HACBandwidthRatio'   @(v,p)validate_number(v,p,0.05,0.20,true,true,false)
         'dci_threshold'        'DCIThreshold'        @(v,p)validate_number(v,p,0.00,0.20,false,true,false)
     }]);
 
@@ -233,8 +235,8 @@ function configuration = validate_configuration(raw,ratio_array,analysis_array,q
         'probability_weighting' 'ProbabilityWeighting' @(v,p)validate_enum(v,p,["equal","exponential"])
         'distribution'          'Distribution'         @(v,p)validate_enum(v,p,["normal","student_t"])
         'decay_factor'          'DecayFactor'          @(v,p)validate_number(v,p,0,1,false,false,false)
-        'full_limit'            'FullLimit'            @(v,p)validate_number(v,p,2,10,true,true,true)
-        'reduced_size'          'ReducedSize'          @(v,p)validate_number(v,p,2,10,true,true,true)
+        'full_limit'            'FullLimit'            @(v,p)validate_number(v,p,10,14,true,true,true)
+        'reduced_size'          'ReducedSize'          @(v,p)validate_discrete(v,p,[4,6,8])
     }]);
 
     configuration.Measures.CrossQuantilogram = validate_configuration_section(raw.measures.cross_quantilogram,'measures.cross_quantilogram',[common; {
@@ -255,8 +257,8 @@ function configuration = validate_configuration(raw,ratio_array,analysis_array,q
         'liability_roll_months'      'LiabilityRollMonths'      @(v,p)validate_number(v,p,0,6,true,true,true)
         'dcc_q'                      'DCCQ'                     @(v,p)validate_number(v,p,1,Inf,true,false,true)
         'dcc_p'                      'DCCP'                     @(v,p)validate_number(v,p,1,Inf,true,false,true)
-        'arch_q'                     'ARCHQ'                    @(v,p)validate_number(v,p,1,Inf,true,false,true)
-        'garch_p'                    'GARCHP'                   @(v,p)validate_number(v,p,1,Inf,true,false,true)
+        'arch_q'                     'ARCHQ'                    @(v,p)validate_configuration_order(v,p)
+        'garch_p'                    'GARCHP'                   @(v,p)validate_configuration_order(v,p)
     }]);
 
     configuration.Measures.Default = validate_configuration_section(raw.measures.default,'measures.default',[common; {
@@ -272,7 +274,6 @@ function configuration = validate_configuration(raw,ratio_array,analysis_array,q
         'simulation_samples'            'SimulationSamples'           @(v,p)validate_number(v,p,50,1000,true,true,true)
         'simulation_iterations'         'SimulationIterations'        @(v,p)validate_number(v,p,5,100,true,true,true)
         'scca_confidence_level'         'SCCAConfidenceLevel'         @(v,p)validate_number(v,p,0.90,0.99,true,true,false)
-        'scca_quantiles'                'SCCAQuantiles'               @(v,p)validate_configuration_quantiles(v,p,quantiles_array)
     }]);
 
     configuration.Measures.Liquidity = validate_configuration_section(raw.measures.liquidity,'measures.liquidity',[common; {
@@ -305,7 +306,7 @@ function configuration = validate_configuration(raw,ratio_array,analysis_array,q
         'window_length'          'WindowLength'         @(v,p)validate_number(v,p,21,252,true,true,true)
         'tail_fraction'          'TailFraction'         @(v,p)validate_number(v,p,0.05,0.20,true,true,false)
         'tail_direction'         'TailDirection'        @(v,p)validate_enum(v,p,["lower","upper"])
-        'min_window_fraction'    'MinWindowFraction'    @(v,p)validate_number(v,p,0,1,false,false,false)
+        'min_window_fraction'    'MinWindowFraction'    @(v,p)validate_number(v,p,0.10,0.30,true,true,false)
         'initial_sample_penalty' 'InitialSamplePenalty' @(v,p)validate_number(v,p,0.0,1.0,true,false,false)
         'frm_quantile'           'FRMQuantile'          @(v,p)validate_number(v,p,0.01,0.10,true,true,false)
         'frm_max_steps'          'FRMMaxSteps'          @(v,p)validate_number(v,p,50,1000,true,true,true)
@@ -383,18 +384,6 @@ function validate_configuration_dependencies(configuration)
     measures = configuration.Measures;
     comparison = configuration.Comparison;
 
-    cross_entropy = measures.CrossEntropy;
-
-    if (mod(cross_entropy.ReducedSize,2) ~= 0 || cross_entropy.ReducedSize > cross_entropy.FullLimit)
-        invalid_configuration_value('measures.cross_entropy','reduced_size must be even and must not exceed full_limit');
-    end
-
-    default_settings = measures.Default;
-
-    if (~any(default_settings.SCCAQuantiles >= default_settings.SCCAConfidenceLevel))
-        invalid_configuration_value('measures.default.scca_quantiles','at least one quantile must meet scca_confidence_level');
-    end
-
     liquidity = measures.Liquidity;
 
     if (liquidity.LongWindowLength < 2 * liquidity.MediumWindowLength || liquidity.MediumWindowLength < 2 * liquidity.ShortWindowLength)
@@ -457,22 +446,14 @@ function value = validate_configuration_ratio(value,path,ratio_array)
 
 end
 
-% Validates a non-empty, strictly increasing numeric quantile array.
+% Validates a positive integer scalar or a two-element order vector.
 
-function value = validate_configuration_quantiles(value,path,quantiles_array)
+function value = validate_configuration_order(value,path)
 
-    if (~quantiles_array || ~isa(value,'double') || isempty(value) || ~isvector(value))
-        invalid_configuration_value(path,'a non-empty numeric array is required');
-    end
-
-    value = reshape(value,1,[]);
-
-    for i = 1:numel(value)
-        value(i) = validate_number(value(i),sprintf('%s[%d]',path,i),0.90,1,true,false,false);
-    end
-
-    if (any(diff(value) <= 0))
-        invalid_configuration_value(path,'quantiles must be strictly increasing');
+    if (isa(value,'double') && isvector(value) && numel(value) == 2)
+        value = validate_numeric_array(reshape(value,1,2),path,[1 2],1,Inf,true,false,true,false);
+    else
+        value = validate_number(value,path,1,Inf,true,false,true);
     end
 
 end
