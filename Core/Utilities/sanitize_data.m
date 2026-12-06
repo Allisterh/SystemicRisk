@@ -1,6 +1,6 @@
 % [INPUT]
 % data = A float t-by-n matrix containing the time series to be sanitized.
-% x = A vector of length t containing the numeric observation dates of the time series (if empty, observations are assumed to be linearly spaced between 1 and t).
+% x = A vector of length t containing the numeric observation coordinates of the time series (if empty, observations are assumed to be linearly spaced between 1 and t).
 % w = An integer [5,21] representing the length of the moving window used to detect outliers (if empty, no outliers replacement is performed).
 % m = A vector of 2 floats (-Inf,Inf) containing minimum and maximum clamping values (if empty, no clamping is performed).
 %

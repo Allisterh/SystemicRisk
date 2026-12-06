@@ -14,7 +14,7 @@ function analyze_tail_dependence_result(result,dataset,settings,smoothing_window
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
 
@@ -37,24 +37,20 @@ function plot_asymptotic_indicators(ds,id,smoothing_window)
     f = figure('Name','tail_dependence_asymptotic_indicators','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(1,2,1);
-    plot(sub_1,ds.DatesNum,achi,'Color',[0.000 0.447 0.741]);
-    set(sub_1,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    plot(sub_1,ds.Dates,achi,'Color',[0.000 0.447 0.741]);
+    set(sub_1,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_1,'XGrid','on','YGrid','on');
     title(sub_1,ds.LabelsIndicators(1));
 
     sub_2 = subplot(1,2,2);
-    plot(sub_2,ds.DatesNum,adr,'Color',[0.000 0.447 0.741]);
-    set(sub_2,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    plot(sub_2,ds.Dates,adr,'Color',[0.000 0.447 0.741]);
+    set(sub_2,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_2,'XGrid','on','YGrid','on');
     title(sub_2,ds.LabelsIndicators(2));
 
     set([sub_1 sub_2],'YLim',[0 1]);
 
-    if (ds.MonthlyTicks)
-        date_ticks([sub_1 sub_2],'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks([sub_1 sub_2],'x','yyyy','KeepLimits');
-    end
+    date_ticks([sub_1 sub_2],ds.MonthlyTicks);
 
     figure_title(f,'Asymptotic Dependence Indicators');
 
@@ -66,16 +62,16 @@ function plot_frm_lambdas(ds,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     ts = smooth_data(ds.FRMLambdas,smoothing_window);
 
-    data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n))];
+    data = [repmat({dates},1,n); mat2cell(ts,t,ones(1,n))];
 
     plots_title = repmat(ds.LabelsMeasures(1),1,n);
 
-    x_limits = [dn(1) dn(end)];
+    x_limits = [dates(1) dates(end)];
     if (any(isfinite(ts),'all'))
         y_limits = plot_limits(ts,0.1);
     else
@@ -123,7 +119,7 @@ function plot_frm_lambdas(ds,id,smoothing_window)
         if (isempty(d))
             xd = [];
         else
-            xd = x(d) - 1;
+            xd = x(d) - days(1);
         end
         
         sub_1 = subs(1);
@@ -146,16 +142,12 @@ function plot_frm(ds,id,smoothing_window)
     f = figure('Name','tail_dependence_financial_risk_meter','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(1,6,1:5);
-    plot(sub_1,ds.DatesNum,y,'Color',[0.000 0.447 0.741]);
-    set(sub_1,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    plot(sub_1,ds.Dates,y,'Color',[0.000 0.447 0.741]);
+    set(sub_1,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_1,'XGrid','on','YGrid','on');
     title(sub_1,ds.LabelsIndicators(3));
 
-    if (ds.MonthlyTicks)
-        date_ticks(sub_1,'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks(sub_1,'x','yyyy','KeepLimits');
-    end
+    date_ticks(sub_1,ds.MonthlyTicks);
 
     sub_2 = subplot(1,6,6);
     boxplot(sub_2,y,'Notch','on','Symbol','k.');

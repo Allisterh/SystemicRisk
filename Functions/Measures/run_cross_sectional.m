@@ -58,7 +58,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
         error('SystemicRisk:InvalidCrossSectionalDataset','Cross Sectional requires capitalizations and liabilities.');
     end
 
-    dates = datenum(dataset.Dates); %#ok<DATNM>
+    dates = dataset.Dates;
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
     lb = dataset.Liabilities;
     lbr = forward_roll_data(lb,dates,settings.LiabilityRollMonths);

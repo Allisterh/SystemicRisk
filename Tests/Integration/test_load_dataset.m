@@ -156,7 +156,7 @@ function test_dates(test_case)
     zoned.TimeZone = 'UTC';
     missing_dates = dates;
     missing_dates(2) = NaT;
-    invalid = {dates.',dates([2 1 3:end]),dates([1 1 3:end]),missing_dates,dates + hours(1),zoned,NaT(0,1),datenum(dates)}; %#ok<DATNM>
+    invalid = {dates.',dates([2 1 3:end]),dates([1 1 3:end]),missing_dates,dates + hours(1),zoned,NaT(0,1),(0:numel(dates)-1).'};
 
     for i = 1:numel(invalid)
         dataset.Dates = invalid{i};

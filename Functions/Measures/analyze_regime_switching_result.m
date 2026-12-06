@@ -15,7 +15,7 @@ function analyze_regime_switching_result(result,dataset,~,smoothing_window,plott
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
     ds.Returns = dataset.Returns;
@@ -37,17 +37,13 @@ function plot_indicators(ds,k,id,smoothing_window)
     f = figure('Name',sprintf('regime_switching_%ds_indicators',k),'Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,1,1);
-    plot(ds.DatesNum,ap);
-    set(sub_1,'XLim',[ds.DatesNum(1) ds.DatesNum(end)]);
+    plot(ds.Dates,ap);
+    set(sub_1,'XLim',[ds.Dates(1) ds.Dates(end)]);
     set(sub_1,'YLim',[0 1]);
     set(sub_1,'YTick',0:0.1:1,'YTickLabels',arrayfun(@(x)sprintf('%.f%%',x),(0:0.1:1) .* 100,'UniformOutput',false));
     set(sub_1,'XGrid','on','YGrid','on');
 
-    if (ds.MonthlyTicks)
-        date_ticks(sub_1,'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks(sub_1,'x','yyyy','KeepLimits');
-    end
+    date_ticks(sub_1,ds.MonthlyTicks);
 
     t1 = title(sub_1,'Average Probability of High Variance');
     set(t1,'Units','normalized');
@@ -55,8 +51,8 @@ function plot_indicators(ds,k,id,smoothing_window)
     set(t1,'Position',[0.4783 t1_position(2) t1_position(3)]);
 
     sub_2 = subplot(2,1,2);
-    plot(ds.DatesNum,jp);
-    set(sub_2,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    plot(ds.Dates,jp);
+    set(sub_2,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     if (any(isfinite(jp)) && max(jp,[],'omitnan') > 0)
         set(sub_2,'YLim',plot_limits(jp,0,0));
     else
@@ -65,11 +61,7 @@ function plot_indicators(ds,k,id,smoothing_window)
     set(sub_2,'YTickLabels',arrayfun(@(x)sprintf('%.f%%',x),get(sub_2,'YTick') .* 100,'UniformOutput',false));
     set(sub_2,'XGrid','on','YGrid','on');
 
-    if (ds.MonthlyTicks)
-        date_ticks(sub_2,'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks(sub_2,'x','yyyy','KeepLimits');
-    end
+    date_ticks(sub_2,ds.MonthlyTicks);
 
     t2 = title(sub_2,'Joint Probability of High Variance');
     set(t2,'Units','normalized');
@@ -86,7 +78,7 @@ function plot_sequence(ds,k,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     model = sprintf('%d States',k);
@@ -143,13 +135,13 @@ function plot_sequence(ds,k,id,smoothing_window)
         data_sprob_hv = mat2cell(smooth_data(data_sprob(:,1:4:n*4) + data_sprob(:,2:4:n*4),smoothing_window),t,ones(1,n));
     end
 
-    data = [repmat({dn},1,n); data_r; data_cs2; data_tm; data_dur; data_sprob_hv];
+    data = [repmat({dates},1,n); data_r; data_cs2; data_tm; data_dur; data_sprob_hv];
 
     plots_title = [repmat({'Conditional Variance'},1,n); repmat({'Transition Matrix'},1,n); repmat({'Probability of High Variance'},1,n); repmat({'Relative Durations'},1,n)];
 
     x_limits_dur = [0 (k + 1)];
     x_limits_tm = [1 (k + 1)];
-    x_limits_ts = [dn(1) dn(end)];
+    x_limits_ts = [dates(1) dates(end)];
 
     x_tick_dur = 1:k;
     x_tick_tm = 1.5:(k+0.5);
@@ -217,7 +209,7 @@ function plot_sequence(ds,k,id,smoothing_window)
         if (isempty(d))
             xd = [];
         else
-            xd = x(d) - 1;
+            xd = x(d) - days(1);
         end
 
         tmn = tm;

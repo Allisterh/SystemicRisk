@@ -383,10 +383,6 @@ function format_dates(ax,dates)
 
     set(ax,'XLim',[dates(1) dates(end)],'XTickLabelRotation',45);
 
-    if (numel(unique(year(dates))) <= 3)
-        xtickformat(ax,'MM/yyyy');
-    else
-        xtickformat(ax,'yyyy');
-    end
+    date_ticks(ax,numel(unique(year(dates))) <= 3);
 
 end

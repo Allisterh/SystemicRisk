@@ -14,7 +14,7 @@ function analyze_component_result(result,dataset,settings,smoothing_window,plott
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.BW = settings.WindowLength;
     ds.K = settings.CATFINConfidenceLevel;
@@ -49,7 +49,7 @@ function plot_catfin(ds,id,smoothing_window)
     subs = gobjects(5,1);
 
     sub_1 = subplot(2,4,[1 4]);
-    plot(sub_1,ds.DatesNum,cf,'Color',[0.000 0.447 0.741]);
+    plot(sub_1,ds.Dates,cf,'Color',[0.000 0.447 0.741]);
     set(sub_1,'XGrid','on','YGrid','on');
     t1 = title(sub_1,cf_label);
     set(t1,'Units','normalized');
@@ -63,9 +63,9 @@ function plot_catfin(ds,id,smoothing_window)
 
     for i = 1:4
         sub = subplot(2,4,i + 4);
-        plot(sub,ds.DatesNum,r,'Color',[0.000 0.447 0.741]);
+        plot(sub,ds.Dates,r,'Color',[0.000 0.447 0.741]);
         hold on;
-            plot(sub,ds.DatesNum,smooth_data(ds.CATFINVaRs(:,i),5),'Color',[1.000 0.400 0.400],'LineWidth',1.5);
+            plot(sub,ds.Dates,smooth_data(ds.CATFINVaRs(:,i),5),'Color',[1.000 0.400 0.400],'LineWidth',1.5);
         hold off;
         set(sub,'YLim',y_limits);
 
@@ -80,13 +80,9 @@ function plot_catfin(ds,id,smoothing_window)
         subs(i+1) = sub;
     end
 
-    set(subs,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set(subs,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
 
-    if (ds.MonthlyTicks)
-        date_ticks(subs,'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks(subs,'x','yyyy','KeepLimits');
-    end
+    date_ticks(subs,ds.MonthlyTicks);
 
     figure_title(f,'CATFIN');
 
@@ -128,8 +124,8 @@ function plot_indicators_other(ds,id,smoothing_window)
     f = figure('Name','component_other_indicators','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,2,[1 3]);
-    plot(sub_1,ds.DatesNum,ar,'Color',[0.000 0.447 0.741]);
-    set(sub_1,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    plot(sub_1,ds.Dates,ar,'Color',[0.000 0.447 0.741]);
+    set(sub_1,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_1,'YLim',[ar_limit 1],'YTick',ar_limit:0.1:1,'YTickLabels',arrayfun(@(x)sprintf('%.f%%',x),(ar_limit:0.1:1) .* 100,'UniformOutput',false));
     set(sub_1,'XGrid','on','YGrid','on');
     t1 = title(sub_1,['Absorption Ratio (F=' num2str(ds.F * 100) '%)']);
@@ -138,13 +134,13 @@ function plot_indicators_other(ds,id,smoothing_window)
     set(t1,'Position',[0.4783 t1_position(2) t1_position(3)]);
 
     sub_2 = subplot(2,2,2);
-    p2 = plot(sub_2,ds.DatesNum,ti,'Color',[0.65 0.65 0.65]);
+    p2 = plot(sub_2,ds.Dates,ti,'Color',[0.65 0.65 0.65]);
     p2.Color(4) = 0.35;
     hold on;
-        p21 = plot(sub_2,ds.DatesNum,ti_ma,'Color',[0.000 0.447 0.741],'LineWidth',1);
-        p22 = plot(sub_2,ds.DatesNum,ti_math,'Color',[1.000 0.400 0.400],'LineWidth',1);
+        p21 = plot(sub_2,ds.Dates,ti_ma,'Color',[0.000 0.447 0.741],'LineWidth',1);
+        p22 = plot(sub_2,ds.Dates,ti_math,'Color',[1.000 0.400 0.400],'LineWidth',1);
     hold off;
-    set(sub_2,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set(sub_2,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     l = legend(sub_2,[p21 p22],'EWMA','Threshold Exceeded','Location','best','Orientation','horizontal');
     set(l,'Units','normalized');
     l_position = get(l,'Position');
@@ -155,23 +151,19 @@ function plot_indicators_other(ds,id,smoothing_window)
     set(t2,'Position',[0.4783 t2_position(2) t2_position(3)]);
 
     sub_3 = subplot(2,2,4);
-    p3 = plot(sub_3,ds.DatesNum,cs,'Color',[0.65 0.65 0.65]);
+    p3 = plot(sub_3,ds.Dates,cs,'Color',[0.65 0.65 0.65]);
     p3.Color(4) = 0.35;
     hold on;
-        plot(sub_3,ds.DatesNum,cs_ma,'Color',[0.000 0.447 0.741],'LineWidth',1);
-        plot(sub_3,ds.DatesNum,cs_math,'Color',[1.000 0.400 0.400],'LineWidth',1);
+        plot(sub_3,ds.Dates,cs_ma,'Color',[0.000 0.447 0.741],'LineWidth',1);
+        plot(sub_3,ds.Dates,cs_math,'Color',[1.000 0.400 0.400],'LineWidth',1);
     hold off;
-    set(sub_3,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set(sub_3,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     t3 = title(sub_3,['Correlation Surprise (Q=' num2str(ds.Q) ')']);
     set(t3,'Units','normalized');
     t3_position = get(t3,'Position');
     set(t3,'Position',[0.4783 t3_position(2) t3_position(3)]);
 
-    if (ds.MonthlyTicks)
-        date_ticks([sub_1 sub_2 sub_3],'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks([sub_1 sub_2 sub_3],'x','yyyy','KeepLimits');
-    end
+    date_ticks([sub_1 sub_2 sub_3],ds.MonthlyTicks);
 
     figure_title(f,'Other Indicators');
 
@@ -227,23 +219,23 @@ function plot_pca(ds,id)
     title('Coefficients & Scores');
 
     sub_2 = subplot(1,2,2);
-    a1 = area(sub_2,ds.DatesNum,ds.PCAExplainedSums(:,1),'FaceColor',[0.7 0.7 0.7]);
+    a1 = area(sub_2,ds.Dates,ds.PCAExplainedSums(:,1),'FaceColor',[0.7 0.7 0.7]);
     hold on;
-        a2 = area(sub_2,ds.DatesNum,ds.PCAExplainedSums(:,2),'FaceColor','g');
-        a3 = area(sub_2,ds.DatesNum,ds.PCAExplainedSums(:,3),'FaceColor','b');
-        a4 = area(sub_2,ds.DatesNum,ds.PCAExplainedSums(:,4),'FaceColor','r');
+        a2 = area(sub_2,ds.Dates,ds.PCAExplainedSums(:,2),'FaceColor','g');
+        a3 = area(sub_2,ds.Dates,ds.PCAExplainedSums(:,3),'FaceColor','b');
+        a4 = area(sub_2,ds.Dates,ds.PCAExplainedSums(:,4),'FaceColor','r');
     hold off;
     set([a1 a2 a3 a4],'EdgeColor','none');
-    set(sub_2,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTick',[]);
+    set(sub_2,'XLim',[ds.Dates(1) ds.Dates(end)],'XTick',[]);
     set(sub_2,'YLim',[y_ticks(1) y_ticks(end)],'YTick',y_ticks,'YTickLabel',y_tick_labels);
     legend(sub_2,sprintf('PC 4-%d',ds.N),'PC 3','PC 2','PC 1','Location','southeast');
     title('Explained Variance');
 
-    if (ds.MonthlyTicks)
-        date_ticks(sub_2,'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks(sub_2,'x','yyyy','KeepLimits');
+    if (~ds.MonthlyTicks)
+        set(sub_2,'XTickMode','auto');
     end
+
+    date_ticks(sub_2,ds.MonthlyTicks);
 
     figure_title(f,'Principal Component Analysis');
 

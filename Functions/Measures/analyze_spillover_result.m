@@ -14,7 +14,7 @@ function analyze_spillover_result(result,dataset,settings,smoothing_window,plott
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
     ds.H = settings.ForecastHorizon;
@@ -38,16 +38,12 @@ function plot_index(ds,id,smoothing_window)
     f = figure('Name','spillover_index','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(1,6,1:5);
-    plot(sub_1,ds.DatesNum,si,'Color',[0.000 0.447 0.741]);
-    set(sub_1,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    plot(sub_1,ds.Dates,si,'Color',[0.000 0.447 0.741]);
+    set(sub_1,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_1,'XGrid','on','YGrid','on');
     title(sub_1,['SI (' ds.FEVD ', H=' num2str(ds.H) ', LAGS=' num2str(ds.Lags) ')']);
 
-    if (ds.MonthlyTicks)
-        date_ticks(sub_1,'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks(sub_1,'x','yyyy','KeepLimits');
-    end
+    date_ticks(sub_1,ds.MonthlyTicks);
 
     sub_2 = subplot(1,6,6);
     boxplot(sub_2,si,'Notch','on','Symbol','k.');
@@ -77,33 +73,29 @@ function plot_spillovers(ds,id,smoothing_window)
     f = figure('Name','spillover_spillovers','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,2,1);
-    area(sub_1,ds.DatesNum,from,'EdgeColor',[0.000 0.447 0.741],'FaceColor','none');
-    set(sub_1,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    area(sub_1,ds.Dates,from,'EdgeColor',[0.000 0.447 0.741],'FaceColor','none');
+    set(sub_1,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_1,'YLim',[0 1],'YTick',0:0.2:1,'YTickLabels',arrayfun(@(x)sprintf('%.f%%',x),(0:0.2:1) .* 100,'UniformOutput',false));
     title(sub_1,'Spillovers From Others');
 
     sub_2 = subplot(2,2,3);
-    area(sub_2,ds.DatesNum,to,'EdgeColor',[0.000 0.447 0.741],'FaceColor','none');
-    set(sub_2,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    area(sub_2,ds.Dates,to,'EdgeColor',[0.000 0.447 0.741],'FaceColor','none');
+    set(sub_2,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_2,'YLim',[0 1],'YTick',0:0.2:1,'YTickLabels',arrayfun(@(x)sprintf('%.f%%',x),(0:0.2:1) .* 100,'UniformOutput',false));
     title(sub_2,'Spillovers To Others');
 
     sub_3 = subplot(2,2,[2 4]);
-    fill(sub_3,[ds.DatesNum; flipud(ds.DatesNum)],[net(:,1); flipud(net(:,2))],[0.65 0.65 0.65],'EdgeColor','none','FaceAlpha',0.35);
+    fill(sub_3,[ds.Dates; flipud(ds.Dates)],[net(:,1); flipud(net(:,2))],[0.65 0.65 0.65],'EdgeColor','none','FaceAlpha',0.35);
     hold on;
-        plot(sub_3,ds.DatesNum,mean(net,2),'Color',[0.000 0.447 0.741]);
-        plot(sub_3,ds.DatesNum,zeros(ds.T,1),'Color',[1.000 0.400 0.400]);
+        plot(sub_3,ds.Dates,mean(net,2),'Color',[0.000 0.447 0.741]);
+        plot(sub_3,ds.Dates,zeros(ds.T,1),'Color',[1.000 0.400 0.400]);
     hold off;
-    set(sub_3,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set(sub_3,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_3,'YLim',[-1 1],'YTick',-1:0.2:1,'YTickLabels',arrayfun(@(x)sprintf('%.f%%',x),(-1:0.2:1) .* 100,'UniformOutput',false));
     set(sub_3,'XGrid','on','YGrid','on');
     title(sub_3,'Net Spillovers');
 
-    if (ds.MonthlyTicks)
-        date_ticks([sub_1 sub_2 sub_3],'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks([sub_1 sub_2 sub_3],'x','yyyy','KeepLimits');
-    end
+    date_ticks([sub_1 sub_2 sub_3],ds.MonthlyTicks);
 
     figure_title(f,['Spillovers (' ds.FEVD ', H=' num2str(ds.H) ', LAGS=' num2str(ds.Lags) ')']);
 
@@ -115,18 +107,18 @@ function plot_sequence(ds,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     from_all = smooth_data(ds.SpilloversFrom,smoothing_window);
     to_all = smooth_data(ds.SpilloversTo,smoothing_window);
     net_all = smooth_data(ds.SpilloversNet,smoothing_window);
 
-    data = [repmat({dn},1,n); mat2cell(from_all,t,ones(1,n)); mat2cell(to_all,t,ones(1,n)); mat2cell(net_all,t,ones(1,n))];
+    data = [repmat({dates},1,n); mat2cell(from_all,t,ones(1,n)); mat2cell(to_all,t,ones(1,n)); mat2cell(net_all,t,ones(1,n))];
 
     plots_title = [repmat({'From'},1,n); repmat({'To'},1,n); repmat({'Net'},1,n)];
 
-    x_limits = [dn(1) dn(end)];
+    x_limits = [dates(1) dates(end)];
 
     ft = [from_all to_all];
     y_limits_from = [0 1];
@@ -182,7 +174,7 @@ function plot_sequence(ds,id,smoothing_window)
         if (isempty(d))
             xd = [];
         else
-            xd = x(d) - 1;
+            xd = x(d) - days(1);
         end
 
         sub_1 = subs(1);

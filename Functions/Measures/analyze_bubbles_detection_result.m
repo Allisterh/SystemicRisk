@@ -11,7 +11,7 @@ function analyze_bubbles_detection_result(result,dataset,settings,smoothing_wind
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
     ds.Prices = dataset.Prices;
@@ -46,7 +46,7 @@ function plot_indicators(ds,id,smoothing_window)
     f = figure('Name','bubbles_detection_indicators','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,1,1);
-    plot(sub_1,ds.DatesNum,smooth_data(bc,smoothing_window),'Color',[0.000 0.447 0.741]);
+    plot(sub_1,ds.Dates,smooth_data(bc,smoothing_window),'Color',[0.000 0.447 0.741]);
     set(sub_1,'YLim',y_limits_bc);
     t1 = title(sub_1,ds.LabelsIndicators{1});
     set(t1,'Units','normalized');
@@ -54,21 +54,17 @@ function plot_indicators(ds,id,smoothing_window)
     set(t1,'Position',[0.4783 t1_position(2) t1_position(3)]);
 
     sub_2 = subplot(2,1,2);
-    area(sub_2,ds.DatesNum,smooth_data(bcp,smoothing_window),'EdgeColor',[0.000 0.447 0.741],'FaceAlpha',0.5,'FaceColor',[0.749 0.862 0.933]);
+    area(sub_2,ds.Dates,smooth_data(bcp,smoothing_window),'EdgeColor',[0.000 0.447 0.741],'FaceAlpha',0.5,'FaceColor',[0.749 0.862 0.933]);
     set(sub_2,'YLim',y_limits_bcp,'YTick',0:0.2:1,'YTickLabels',arrayfun(@(x)sprintf('%.f%%',x * 100),0:0.2:1,'UniformOutput',false));
     t2 = title(sub_2,ds.LabelsIndicators{2});
     set(t2,'Units','normalized');
     t2_position = get(t2,'Position');
     set(t2,'Position',[0.4783 t2_position(2) t2_position(3)]);
 
-    set([sub_1 sub_2],'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set([sub_1 sub_2],'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set([sub_1 sub_2],'XGrid','on','YGrid','on');
 
-    if (ds.MonthlyTicks)
-        date_ticks([sub_1 sub_2],'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks([sub_1 sub_2],'x','yyyy','KeepLimits');
-    end
+    date_ticks([sub_1 sub_2],ds.MonthlyTicks);
 
     figure_title(f,'Indicators');
 
@@ -80,7 +76,7 @@ function plot_sequence(ds,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     bmph = ds.BMPH;
@@ -109,11 +105,11 @@ function plot_sequence(ds,id,smoothing_window)
     end
 
     data_ones = ones(1,n);
-    data = [repmat({dn},1,n); mat2cell(data_bsadfs,t,data_ones); mat2cell(data_cvs,t,data_ones); mat2cell(data_ps,t,data_ones); mat2cell(data_ps_bm,t,data_ones); mat2cell(data_ps_br,t,data_ones); mat2cell(data_ps_ot,t,data_ones); data_bds];
+    data = [repmat({dates},1,n); mat2cell(data_bsadfs,t,data_ones); mat2cell(data_cvs,t,data_ones); mat2cell(data_ps,t,data_ones); mat2cell(data_ps_bm,t,data_ones); mat2cell(data_ps_br,t,data_ones); mat2cell(data_ps_ot,t,data_ones); data_bds];
 
     plots_title = [repmat({'Bubbles'},1,n); repmat({'Model'},1,n); repmat({'Breakdown - Percentage'},1,n); repmat({'Breakdown - Count'},1,n)];
 
-    x_limits = [dn(1) dn(end)];
+    x_limits = [dates(1) dates(end)];
 
     core = struct();
 
@@ -162,7 +158,7 @@ function plot_sequence(ds,id,smoothing_window)
         if (isempty(d))
             xd = [];
         else
-            xd = x(d) - 1;
+            xd = x(d) - days(1);
         end
 
         sub_1 = subs(1);

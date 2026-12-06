@@ -15,7 +15,7 @@ function analyze_cross_entropy_result(result,dataset,settings,smoothing_window,p
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
     ds.SEL = 'F';
@@ -165,7 +165,7 @@ function plot_indicators(ds,id,smoothing_window)
     f = figure('Name','cross_entropy_indicators','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,2,1:2);
-    plot(sub_1,ds.DatesNum,jpod);
+    plot(sub_1,ds.Dates,jpod);
     set(sub_1,'YLim',probability_limits(jpod));
     t1 = title(sub_1,ds.LabelsIndicatorsSimple{1});
     set(t1,'Units','normalized');
@@ -173,23 +173,19 @@ function plot_indicators(ds,id,smoothing_window)
     set(t1,'Position',[0.4783 t1_position(2) t1_position(3)]);
 
     sub_2 = subplot(2,2,3);
-    plot(sub_2,ds.DatesNum,fsi);
+    plot(sub_2,ds.Dates,fsi);
     set(sub_2,'YLim',[1 nc],'YTick',1:nc);
     title(sub_2,ds.LabelsIndicatorsSimple{2});
 
     sub_3 = subplot(2,2,4);
-    plot(sub_3,ds.DatesNum,pce);
+    plot(sub_3,ds.Dates,pce);
     set(sub_3,'YLim',[0 1],'YTick',0:0.1:1,'YTickLabels',arrayfun(@(x)sprintf('%.f%%',x),(0:0.1:1) .* 100,'UniformOutput',false));
     title(sub_3,ds.LabelsIndicatorsSimple{3});
 
-    set([sub_1 sub_2 sub_3],'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set([sub_1 sub_2 sub_3],'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set([sub_1 sub_2 sub_3],'XGrid','on','YGrid','on');
 
-    if (ds.MonthlyTicks)
-        date_ticks([sub_1 sub_2 sub_3],'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks([sub_1 sub_2 sub_3],'x','yyyy','KeepLimits');
-    end
+    date_ticks([sub_1 sub_2 sub_3],ds.MonthlyTicks);
 
     figure_title(f,['Indicators (RR=' num2str(ds.RR * 100) '%, ' ds.PW ', ' ds.MD ')']);
 
@@ -266,19 +262,19 @@ function plot_sequence_dide(ds,id)
     nc_ones = ones(1,nc);
 
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     ts_si = ds.SI;
     ts_sv = ds.SV;
 
-    data = [repmat({dn},1,nc); mat2cell(ts_si,t,nc_ones); mat2cell(ts_sv,t,nc_ones)];
+    data = [repmat({dates},1,nc); mat2cell(ts_si,t,nc_ones); mat2cell(ts_sv,t,nc_ones)];
 
     sequence_titles = ds.PortfolioComponents;
 
     plots_title = [repmat(ds.LabelsMeasures(1),1,nc); repmat(ds.LabelsMeasures(2),1,nc)];
 
-    x_limits = [dn(1) dn(end)];
+    x_limits = [dates(1) dates(end)];
 
     y_limits = [0 1];
     y_ticks = 0:0.1:1;
@@ -325,7 +321,7 @@ function plot_sequence_dide(ds,id)
         if (isempty(d))
             xd = [];
         else
-            xd = x(d) - 1;
+            xd = x(d) - days(1);
         end
 
         sub_1 = subs(1);
@@ -355,18 +351,18 @@ function plot_sequence_cojpods(ds,id,smoothing_window)
     nc = numel(ds.PortfolioComponents);
 
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     ts = smooth_data(ds.CoJPoDs,smoothing_window);
 
-    data = [repmat({dn},1,nc); mat2cell(ts,t,ones(1,nc))];
+    data = [repmat({dates},1,nc); mat2cell(ts,t,ones(1,nc))];
 
     sequence_titles = ds.PortfolioComponents;
 
     plots_title = repmat(ds.LabelsMeasures(3),1,nc);
 
-    x_limits = [dn(1) dn(end)];
+    x_limits = [dates(1) dates(end)];
     y_limits = probability_limits(ts);
 
     y_tick_labels = @(x)sprintf('%.2f%%',x .* 100);
@@ -412,7 +408,7 @@ function plot_sequence_cojpods(ds,id,smoothing_window)
         if (isempty(d))
             xd = [];
         else
-            xd = x(d) - 1;
+            xd = x(d) - days(1);
         end
 
         sub_1 = subs(1);

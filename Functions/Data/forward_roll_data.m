@@ -1,6 +1,6 @@
 % [INPUT]
 % data = A float t-by-n matrix containing the daily time series to be rolled forward.
-% dates = A vector of length t containing the numeric reference dates of observations.
+% dates = A vector of length t containing the native datetime reference dates of observations.
 % fr = An integer [0,6] representing the number of months of forward-rolling to be applied to the time series.
 %
 % [OUTPUT]
@@ -13,7 +13,7 @@ function data = forward_roll_data(varargin)
     if (isempty(ip))
         ip = inputParser();
         ip.addRequired('data',@(x)validateattributes(x,{'double'},{'real' '2d'}));
-        ip.addRequired('dates',@(x)validateattributes(x,{'double'},{'real' 'vector'}));
+        ip.addRequired('dates',@(x)validateattributes(x,{'datetime'},{'vector'}));
         ip.addRequired('fr',@(x)validateattributes(x,{'double'},{'real' 'finite' 'integer' '>=' 0 '<=' 6 'scalar'}));
     end
 
@@ -35,7 +35,7 @@ function data = forward_roll_data_internal(data,dates,fr)
         return;
     end
 
-    [~,a] = unique(cellstr(datestr(dates,'mm/yyyy')),'stable'); %#ok<DATST> 
+    [~,a] = unique(dateshift(dates,'start','month'),'stable');
     data_monthly = data(a,:);
 
     indices_seq = [a(1:fr:numel(a)) - 1; numel(dates)];
@@ -64,5 +64,13 @@ function [data,dates] = validate_input(data,dates)
     end
 
     dates = dates(:);
+
+    if (~isempty(dates))
+        dates = validate_datetime_array(dates,'dates',[numel(dates) 1],false);
+
+        if (any(dates(2:end) <= dates(1:end-1)))
+            error('The value of ''dates'' is invalid. Expected input to contain increasing dates.');
+        end
+    end
 
 end

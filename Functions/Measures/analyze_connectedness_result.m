@@ -15,7 +15,7 @@ function analyze_connectedness_result(result,dataset,settings,smoothing_window,p
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames(:));
     ds.K = settings.DCIThreshold;
@@ -65,30 +65,26 @@ function plot_indicators(ds,id,smoothing_window)
     f = figure('Name','connectedness_indicators','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,1,1,'Parent',f);
-    p1 = plot(sub_1,ds.DatesNum,dci);
+    p1 = plot(sub_1,ds.Dates,dci);
     hold(sub_1,'on');
-        p2 = plot(sub_1,ds.DatesNum,repmat(ds.K,[ds.T 1]),'Color',[1.000 0.400 0.400]);
+        p2 = plot(sub_1,ds.Dates,repmat(ds.K,[ds.T 1]),'Color',[1.000 0.400 0.400]);
     hold(sub_1,'off');
-    set(sub_1,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set(sub_1,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(sub_1,'XGrid','on','YGrid','on');
     legend(sub_1,[p1 p2],'Indicator','Threshold','Location','eastoutside');
     title(sub_1,['DCI' label]);
 
     sub_2 = subplot(2,1,2,'Parent',f);
-    a1 = area(sub_2,ds.DatesNum,threshold,'EdgeColor','none','FaceColor',[1.000 0.400 0.400]);
+    a1 = area(sub_2,ds.Dates,threshold,'EdgeColor','none','FaceColor',[1.000 0.400 0.400]);
     hold(sub_2,'on');
-        a2 = area(sub_2,ds.DatesNum,cio,'EdgeColor','none','FaceColor','b');
-        a3 = area(sub_2,ds.DatesNum,cioo,'EdgeColor','none','FaceColor',[0.678 0.922 1]);
+        a2 = area(sub_2,ds.Dates,cio,'EdgeColor','none','FaceColor','b');
+        a3 = area(sub_2,ds.Dates,cioo,'EdgeColor','none','FaceColor',[0.678 0.922 1]);
     hold(sub_2,'off');
-    set(sub_2,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45,'YLim',[0 connections_max]);
+    set(sub_2,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45,'YLim',[0 connections_max]);
     legend(sub_2,[a2 a3 a1],'CIO','CIOO','Threshold Exceeded','Location','eastoutside');
     title(sub_2,['Connections' label]);
 
-    if (ds.MonthlyTicks)
-        date_ticks([sub_1 sub_2],'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks([sub_1 sub_2],'x','yyyy','KeepLimits');
-    end
+    date_ticks([sub_1 sub_2],ds.MonthlyTicks);
 
     sub_1_position = get(sub_1,'Position');
     sub_2_position = get(sub_2,'Position');

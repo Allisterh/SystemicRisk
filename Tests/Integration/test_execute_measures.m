@@ -60,6 +60,33 @@ function setup(test_case)
 
 end
 
+function test_forward_roll_calendar_months(test_case)
+
+    dates = [datetime(2023,12,28); datetime(2023,12,29); datetime(2024,1,2); datetime(2024,1,31); ...
+        datetime(2024,2,29); datetime(2024,3,4); datetime(2024,5,1); datetime(2024,5,2)];
+    data = [(1:8).' (11:18).'];
+
+    verifyEqual(test_case,forward_roll_data(data,dates,0),data);
+    verifyEqual(test_case,forward_roll_data(data,dates,1),data([1 1 3 3 5 6 7 7],:));
+    verifyEqual(test_case,forward_roll_data(data,dates,2),data([1 1 1 1 5 5 7 7],:));
+
+end
+
+function test_elapsed_day_interpolation(test_case)
+
+    dates = [datetime(2024,2,28); datetime(2024,2,29); datetime(2024,3,1); ...
+        datetime(2024,3,4); datetime(2024,3,6)];
+    x = days(dates - dates(1));
+    verifyEqual(test_case,x,[0; 1; 2; 5; 7]);
+
+    expected = [0; 1; 8; 125; 343];
+    data = expected;
+    data(3) = NaN;
+    verifyEqual(test_case,sanitize_data(data,x,[],[]),expected,AbsTol=1e-10);
+    verifyEqual(test_case,sanitize_data(data,x + 10000,[],[]),expected,AbsTol=1e-10);
+
+end
+
 function test_no_enabled_families(test_case)
 
     configuration = test_case.TestData.Configuration;
@@ -638,7 +665,7 @@ function test_spillover_execution_round_trip(test_case)
     end
     clear cleanup_stream;
 
-    x = datenum(dataset.Dates); %#ok<DATNM>
+    x = days(dataset.Dates - datetime(2000,1,1));
     for i = setdiff(1:252,indices)
         expected = zeros(4);
         for j = 1:4
@@ -1401,7 +1428,7 @@ function test_cross_sectional_execution_round_trip(test_case)
     sa = dataset.SeparateAccounts;
     expected = lb - ((1 - settings.SeparateAccountsFraction) .* sa);
     verifyTrue(test_case,isequaln(result.TargetLiabilities,expected));
-    dates = datenum(dataset.Dates); %#ok<DATNM>
+    dates = dataset.Dates;
     expected = forward_roll_data(lb,dates,settings.LiabilityRollMonths) - ((1 - settings.SeparateAccountsFraction) .* forward_roll_data(sa,dates,settings.LiabilityRollMonths));
     verifyTrue(test_case,isequaln(result.TargetLiabilitiesRolled,expected));
     caps = dataset.Capitalizations;

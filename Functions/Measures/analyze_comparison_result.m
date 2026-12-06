@@ -14,7 +14,7 @@ function analyze_comparison_result(result,dataset,settings,smoothing_window,plot
     ds.MLabels = cellstr(result.MeasureLabels(:));
     [ds.MT,ds.MN] = size(ds.MData);
     dates = dataset.Dates(result.ObservationIndices);
-    ds.MDatesNum = datenum(dates); %#ok<DATNM>
+    ds.MDates = dates;
     ds.MMonthlyTicks = numel(unique(year(dates))) <= 3;
     ds.MDummy = [];
     ds.CrisesType = '';
@@ -76,7 +76,7 @@ function plot_measures(ds,id,smoothing_window)
 
     mn = ds.MN;
     mt = ds.MT;
-    mdn = ds.MDatesNum;
+    dates = ds.MDates;
     mmt = ds.MMonthlyTicks;
 
     ts = smooth_data(ds.MData,smoothing_window);
@@ -84,7 +84,7 @@ function plot_measures(ds,id,smoothing_window)
 
     if (~isempty(ds.MDummy))
         if (strcmp(ct,'E'))
-            c1 = ds.MDatesNum(logical(ds.MDummy));
+            c1 = ds.MDates(logical(ds.MDummy));
             c2 = ts_limits;
         else
             c1 = ds.MDummy .* ts_limits(2);
@@ -97,13 +97,13 @@ function plot_measures(ds,id,smoothing_window)
         c2 = [];
     end
 
-    data = [repmat({mdn},1,mn); mat2cell(ts,mt,ones(1,mn))];
+    data = [repmat({dates},1,mn); mat2cell(ts,mt,ones(1,mn))];
 
     sequence_titles = ds.MLabels.';
 
     plots_title = repmat({' '},1,mn);
 
-    x_limits = [mdn(1) mdn(end)];
+    x_limits = [dates(1) dates(end)];
     y_limits = ts_limits;
 
     core = struct();
@@ -152,7 +152,7 @@ function plot_measures(ds,id,smoothing_window)
 
                 hold(sub_1,'on');
                     for i = 1:numel(c1)
-                        line(sub_1,ones(2,1) .* c1(i),[c2(1) c2(2)],'Color',[1.000 0.400 0.400]);
+                        line(sub_1,[c1(i); c1(i)],[c2(1) c2(2)],'Color',[1.000 0.400 0.400]);
                     end
                 hold(sub_1,'off');
             else

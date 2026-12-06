@@ -144,11 +144,7 @@ function draw_page(page,core,offset)
         x_dates = core.XDates{i};
 
         if (~isempty(x_dates))
-            if (x_dates)
-                date_ticks(sub,'x','mm/yyyy','KeepLimits','KeepTicks');
-            else
-                date_ticks(sub,'x','yyyy','KeepLimits');
-            end
+            date_ticks(sub,x_dates);
         end
 
         t = title(sub,core.PlotsTitle{i,offset});
@@ -165,7 +161,7 @@ end
 function core = validate_core(core)
 
     n = validate_field(core,'N',{'double'},{'real' 'finite' 'integer' '>=' 2 'scalar'},{},{});
-    validate_field(core,'Data',{'cell'},{'2d' 'nonempty' 'size' [NaN n]},{'double'},{'real' 'nonempty'});
+    validate_field(core,'Data',{'cell'},{'2d' 'nonempty' 'size' [NaN n]},{'double' 'datetime'},{'real' 'nonempty'});
     validate_field(core,'Function',{'function_handle'},{'scalar'},{},{});
 
     validate_field(core,'FigureName',{'char'},{'nonempty' 'size' [1 NaN]},{},{});
@@ -182,9 +178,9 @@ function core = validate_core(core)
     x_dates = validate_field(core,'XDates',{'cell'},{'nonempty' 'size' [1 plots]},{'logical'},{'optional' 'scalar'});
     validate_field(core,'XGrid',{'cell'},{'nonempty' 'size' [1 plots]},{'logical'},{'scalar'});
     validate_field(core,'XLabel',{'cell'},{'nonempty' 'size' [1 plots]},{'char'},{'optional' 'nonempty' 'size' [1 NaN]});
-    validate_field(core,'XLimits',{'cell'},{'nonempty' 'size' [1 plots]},{'double'},{'optional' 'real' 'finite' 'nonempty' 'size' [NaN 2]});
+    validate_field(core,'XLimits',{'cell'},{'nonempty' 'size' [1 plots]},{'double' 'datetime'},{'optional' 'real' 'finite' 'nonempty' 'size' [NaN 2]});
     validate_field(core,'XRotation',{'cell'},{'nonempty' 'size' [1 plots]},{'double'},{'optional' 'real' 'finite' '>=' 0 '<=' 360 'scalar'});
-    validate_field(core,'XTick',{'cell'},{'nonempty' 'size' [1 plots]},{'double'},{'optional' 'real' 'finite' 'nonempty' 'size' [1 NaN]});
+    validate_field(core,'XTick',{'cell'},{'nonempty' 'size' [1 plots]},{'double' 'datetime'},{'optional' 'real' 'finite' 'nonempty' 'size' [1 NaN]});
     x_ticklabels = validate_field(core,'XTickLabels',{'cell'},{'nonempty' 'size' [1 plots]},{'cellfun'},{'optional' 'nonempty' 'size' [1 NaN]});
 
     for i = 1:plots
@@ -278,6 +274,30 @@ function validate_content(field_name,content,content_type,content_validator)
         end
 
         content_validator = content_validator(2:end);
+    end
+
+    if (isdatetime(content) && any(strcmp(content_type,'datetime')))
+        validateattributes(content,{'datetime'},{'vector' 'nonempty'},mfilename,field_name);
+
+        if (~isempty(content.TimeZone))
+            error(['The structure field ''' field_name ''' is invalid. Expected unzoned datetime values.']);
+        end
+
+        if (strcmp(field_name,'Data'))
+            if (~isscalar(content) && any(isnat(content)))
+                error('The structure field ''Data'' is invalid. Expected datetime vectors without NaT.');
+            end
+        elseif (strcmp(field_name,'XLimits'))
+            if (~isequal(size(content),[1 2]) || any(isnat(content)) || content(1) >= content(2))
+                error('The structure field ''XLimits'' is invalid. Expected two increasing datetime values.');
+            end
+        elseif (strcmp(field_name,'XTick'))
+            if (~isrow(content) || any(isnat(content)) || any(content(2:end) <= content(1:end-1)))
+                error('The structure field ''XTick'' is invalid. Expected a row vector of increasing datetime values.');
+            end
+        end
+
+        return;
     end
 
     if (content_iscellfun)

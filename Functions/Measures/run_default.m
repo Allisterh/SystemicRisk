@@ -109,7 +109,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings)
 
     ds.ST = 1 ./ (1 + lst);
     ds.DT = max(0.5,0.7 - (0.3 .* (1 ./ lst)));
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.ElapsedDays = days(dataset.Dates - dataset.Dates(1));
     ds.RiskFreeRate = max(0,dataset.RiskFreeRate);
     ds.Capitalizations = dataset.Capitalizations;
     ds.Liabilities = dataset.Liabilities;
@@ -291,7 +291,7 @@ function result = finalize(ds,result,results)
     end
 
     w = max(round(nthroot(ds.BW,1.81),0),5);
-    result.DIP = sanitize_data(result.DIP,ds.DatesNum,w,[]);
+    result.DIP = sanitize_data(result.DIP,ds.ElapsedDays,w,[]);
     result.SCCAQuantiles = ds.SCCAQuantiles;
     result.FirmObservationIndices = ds.FirmObservationIndices;
     result.SCCAObservationIndices = ds.SCCAObservationIndices;

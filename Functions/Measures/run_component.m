@@ -90,7 +90,7 @@ function ds = prepare_dataset(dataset,settings)
     ds = dataset;
     ds.N = n;
     ds.T = t;
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.ElapsedDays = days(dataset.Dates - dataset.Dates(1));
 
 end
 
@@ -172,13 +172,13 @@ function result = finalize(ds,results)
         ds.PCAScores{i} = result.PCAScores;
     end
 
-    ds.CATFINVaRs(:,4) = sanitize_data(ds.CATFINVaRs(:,4),ds.DatesNum,[],[]);
+    ds.CATFINVaRs(:,4) = sanitize_data(ds.CATFINVaRs(:,4),ds.ElapsedDays,[],[]);
 
     [coefficients,scores,explained] = pca_shorthand(ds.CATFINVaRs,false);
     ds.CATFINFirstCoefficients = coefficients(:,1).';
     ds.CATFINFirstExplained = explained(1);
 
-    ds.Indicators(:,1) = sanitize_data(ds.Indicators(:,1),ds.DatesNum,[],[0 1]);
+    ds.Indicators(:,1) = sanitize_data(ds.Indicators(:,1),ds.ElapsedDays,[],[0 1]);
     ds.Indicators(:,2) = scores(:,1);
 
     r = ds.Returns;

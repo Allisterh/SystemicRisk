@@ -76,7 +76,7 @@ function [ds,task_arguments] = prepare_execution(dataset,settings,execution)
     ds = struct();
     ds.T = t;
     ds.N = n;
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.ElapsedDays = days(dataset.Dates - dataset.Dates(1));
     ds.Defaults = offsets;
     ds.WindowsIndices = indices;
     ds.ObservationIndices = observation_indices(:);
@@ -146,7 +146,7 @@ function result = finalize(ds,results)
     end
 
     if (numel(window_indices) < t)
-        x = ds.DatesNum;
+        x = ds.ElapsedDays;
 
         nan_indices = ~ismember((1:t).',window_indices);
         step_indices = find(nan_indices);

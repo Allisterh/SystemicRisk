@@ -11,14 +11,14 @@ function analyze_liquidity_result(result,dataset,settings,smoothing_window,plott
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
     ds.CI = isfield(result,'ILLIQC');
-    ds.DefaultMarkers = NaN(1,ds.N);
+    ds.DefaultMarkers = NaT(1,ds.N);
     offsets = get_distress_offsets(dataset.Dates,dataset.DefaultDates);
     present = ~isnan(offsets);
-    ds.DefaultMarkers(present) = ds.DatesNum(offsets(present));
+    ds.DefaultMarkers(present) = ds.Dates(offsets(present));
 
     switch (settings.MEMType)
         case "baseline"
@@ -77,64 +77,56 @@ function plot_averages(ds,id)
         illiq_delta(indices) = illiqc(indices);
 
         sub_1 = subplot(3,2,1);
-        plot(sub_1,ds.DatesNum,illiq,'Color',[0.000 0.447 0.741]);
+        plot(sub_1,ds.Dates,illiq,'Color',[0.000 0.447 0.741]);
         set(sub_1,'YLim',[0 1.1]);
         title(sub_1,ds.LabelsMeasures{2});
 
         sub_6 = subplot(3,2,2);
-        plot(sub_6,ds.DatesNum,illiqc,'Color',[0.000 0.447 0.741]);
+        plot(sub_6,ds.Dates,illiqc,'Color',[0.000 0.447 0.741]);
         hold on;
-            plot(sub_6,ds.DatesNum,illiq_delta,'Color',[0.494 0.184 0.556]);
+            plot(sub_6,ds.Dates,illiq_delta,'Color',[0.494 0.184 0.556]);
         hold off;
         set(sub_6,'YLim',[0 1.1]);
         title(sub_6,ds.LabelsMeasures{3});
     else
         sub_1 = subplot(3,2,1:2);
-        plot(sub_1,ds.DatesNum,illiq,'Color',[0.000 0.447 0.741]);
+        plot(sub_1,ds.Dates,illiq,'Color',[0.000 0.447 0.741]);
         set(sub_1,'YLim',[0 1.1]);
         title(sub_1,ds.LabelsMeasures{2});
     end
 
     sub_2 = subplot(3,2,3);
-    plot(sub_2,ds.DatesNum,hhlr,'Color',[0.000 0.447 0.741]);
+    plot(sub_2,ds.Dates,hhlr,'Color',[0.000 0.447 0.741]);
     set(sub_2,'YLim',[0 1]);
     title(sub_2,ds.LabelsMeasures{1});
 
     sub_3 = subplot(3,2,4);
-    plot(sub_3,ds.DatesNum,ris,'Color',[0.000 0.447 0.741]);
+    plot(sub_3,ds.Dates,ris,'Color',[0.000 0.447 0.741]);
     set(sub_3,'YLim',nonnegative_plot_limits(ris));
     title(sub_3,ds.LabelsMeasures{strcmp('RIS',ds.LabelsMeasuresSimple)});
 
     sub_4 = subplot(3,2,5);
-    plot(sub_4,ds.DatesNum,tr,'Color',[0.000 0.447 0.741]);
+    plot(sub_4,ds.Dates,tr,'Color',[0.000 0.447 0.741]);
     set(sub_4,'YLim',[0 1]);
     title(sub_4,ds.LabelsMeasures{strcmp('TR',ds.LabelsMeasuresSimple)});
 
     sub_5 = subplot(3,2,6);
-    plot(sub_5,ds.DatesNum,vr,'Color',[0.000 0.447 0.741]);
+    plot(sub_5,ds.Dates,vr,'Color',[0.000 0.447 0.741]);
     set(sub_5,'YLim',nonnegative_plot_limits(vr));
     title(sub_5,ds.LabelsMeasures{strcmp('VR',ds.LabelsMeasuresSimple)});
 
     if (ds.CI)
-        set([sub_1 sub_2 sub_3 sub_4 sub_5 sub_6],'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+        set([sub_1 sub_2 sub_3 sub_4 sub_5 sub_6],'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
         set([sub_1 sub_2 sub_3 sub_4 sub_5 sub_6],'XGrid','on','YGrid','on');
     else
-        set([sub_1 sub_2 sub_3 sub_4 sub_5],'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+        set([sub_1 sub_2 sub_3 sub_4 sub_5],'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
         set([sub_1 sub_2 sub_3 sub_4 sub_5],'XGrid','on','YGrid','on');
     end
 
-    if (ds.MonthlyTicks)
-        if (ds.CI)
-            date_ticks([sub_1 sub_2 sub_3 sub_4 sub_5 sub_6],'x','mm/yyyy','KeepLimits','KeepTicks');
-        else
-            date_ticks([sub_1 sub_2 sub_3 sub_4 sub_5],'x','mm/yyyy','KeepLimits','KeepTicks');
-        end
+    if (ds.CI)
+        date_ticks([sub_1 sub_2 sub_3 sub_4 sub_5 sub_6],ds.MonthlyTicks);
     else
-        if (ds.CI)
-            date_ticks([sub_1 sub_2 sub_3 sub_4 sub_5 sub_6],'x','yyyy','KeepLimits');
-        else
-            date_ticks([sub_1 sub_2 sub_3 sub_4 sub_5],'x','yyyy','KeepLimits');
-        end
+        date_ticks([sub_1 sub_2 sub_3 sub_4 sub_5],ds.MonthlyTicks);
     end
 
     figure_title(f,'Averages');
@@ -147,13 +139,13 @@ function plot_sequence_illiq(ds,id)
 
     n = ds.N;
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     if (ds.CI)
         k = 2;
 
-        data = [repmat({dn},1,n); mat2cell(ds.ILLIQ,t,ones(1,n)); mat2cell(ds.ILLIQC,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
+        data = [repmat({dates},1,n); mat2cell(ds.ILLIQ,t,ones(1,n)); mat2cell(ds.ILLIQC,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
 
         plots_allocation = [2 1];
         plots_span = {1 2};
@@ -170,7 +162,7 @@ function plot_sequence_illiq(ds,id)
     else
         k = 1;
 
-        data = [repmat({dn},1,n); mat2cell(ds.ILLIQ,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
+        data = [repmat({dates},1,n); mat2cell(ds.ILLIQ,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
 
         plots_allocation = [1 1];
         plots_span = {1};
@@ -187,7 +179,7 @@ function plot_sequence_illiq(ds,id)
 
     x_dates = repmat({mt},1,k);
     x_grid = repmat({true},1,k);
-    x_limits = repmat({[dn(1) dn(end)]},1,k);
+    x_limits = repmat({[dates(1) dates(end)]},1,k);
     x_rotation = repmat({45},1,k);
 
     y_grid = repmat({true},1,k);
@@ -234,7 +226,7 @@ function plot_sequence_illiq(ds,id)
         sub_1 = subs(1);
         plot(sub_1,x,y1,'Color',[0.000 0.447 0.741]);
 
-        if (isfinite(xd))
+        if (~isnat(xd))
             hold(sub_1,'on');
                 plot(sub_1,[xd xd],get(sub_1,'YLim'),'Color',[1.000 0.400 0.400]);
             hold(sub_1,'off');
@@ -251,7 +243,7 @@ function plot_sequence_illiq(ds,id)
 
             hold(subs(2),'on');
                 plot(subs(2),x,delta,'Color',[0.494 0.184 0.556]);
-                if (isfinite(xd))
+                if (~isnat(xd))
                     plot(subs(2),[xd xd],get(subs(2),'YLim'),'Color',[1.000 0.400 0.400]);
                 end
             hold(subs(2),'off');
@@ -265,16 +257,16 @@ function plot_sequence_other(ds,target,id)
 
     n = ds.N;
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     ts = ds.(strrep(target,' ',''));
 
-    data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
+    data = [repmat({dates},1,n); mat2cell(ts,t,ones(1,n)); num2cell(ds.DefaultMarkers)];
 
     plots_title = repmat(ds.LabelsMeasures(find(strcmp(target,ds.LabelsMeasuresSimple),1,'first')),1,n);
 
-    x_limits = [dn(1) dn(end)];
+    x_limits = [dates(1) dates(end)];
 
     if (strcmp(target,'HHLR') || strcmp(target,'TR'))
         y_limits = [0 1];
@@ -323,7 +315,7 @@ function plot_sequence_other(ds,target,id)
         sub_1 = subs(1);
         plot(sub_1,x,y,'Color',[0.000 0.447 0.741]);
 
-        if (isfinite(xd))
+        if (~isnat(xd))
             hold(sub_1,'on');
                 plot(sub_1,[xd xd],get(sub_1,'YLim'),'Color',[1.000 0.400 0.400]);
             hold(sub_1,'off');

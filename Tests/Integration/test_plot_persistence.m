@@ -149,6 +149,18 @@ function test_connectedness_cleanup(test_case)
     verifyEqual(test_case,findall(groot(),'Type','figure'),before);
     verifyTrue(test_case,isgraphics(unrelated));
 
+    f = openfig(fullfile(directory,'connectedness_indicators.fig'),'new','invisible');
+    cleanup_fig = onCleanup(@()delete(f));
+    axes_handles = findall(f,'Type','axes');
+    date_axes = axes_handles(arrayfun(@(ax)isa(ax.XAxis,'matlab.graphics.axis.decorator.DatetimeRuler'),axes_handles));
+    assertEqual(test_case,numel(date_axes),2);
+
+    for i = 1:numel(date_axes)
+        verifyEqual(test_case,date_axes(i).XLim(:),dataset.Dates([1 end]));
+    end
+
+    clear cleanup_fig;
+
     function save_plot(handle)
 
         [saved,failed] = safe_plot(handle,directory);
@@ -211,8 +223,12 @@ function test_reopened_dataset_sequence(test_case)
         line = findobj(ax,'Type','line');
         assertEqual(test_case,numel(line),1);
         verifyEqual(test_case,line.YData(:),dataset.Returns(:,i));
+        verifyClass(test_case,ax.XAxis,'matlab.graphics.axis.decorator.DatetimeRuler');
+        verifyEqual(test_case,line.XData(:),dataset.Dates);
+        verifyEqual(test_case,ax.XLim(:),dataset.Dates([1 end]));
         distribution = findall(page,'Type','axes','Tag','SystemicRiskSequenceAxes2');
         assertEqual(test_case,numel(distribution),1);
+        verifyClass(test_case,distribution.XAxis,'matlab.graphics.axis.decorator.NumericRuler');
         verifyNotEmpty(test_case,findobj(distribution,'Type','histogram'));
         labels = findobj(distribution,'Type','text');
         found = false;
@@ -243,6 +259,8 @@ function test_reopened_dataset_sequence(test_case)
         series = findobj(ax,'Type','line');
         assertEqual(test_case,numel(series),1);
         verifyEqual(test_case,series.YData(:),equity(:,i));
+        verifyClass(test_case,ax.XAxis,'matlab.graphics.axis.decorator.DatetimeRuler');
+        verifyEqual(test_case,series.XData(:),dataset.Dates);
         tabs.SelectedTab = page;
         drawnow();
         verifyEqual(test_case,tabs.SelectedTab,page);

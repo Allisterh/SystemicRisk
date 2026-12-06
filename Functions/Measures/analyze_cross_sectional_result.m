@@ -11,7 +11,7 @@ function analyze_cross_sectional_result(result,dataset,settings,smoothing_window
 
     ds = result;
     [ds.T,ds.N] = size(dataset.Returns);
-    ds.DatesNum = datenum(dataset.Dates); %#ok<DATNM>
+    ds.Dates = dataset.Dates;
     ds.MonthlyTicks = numel(unique(year(dataset.Dates))) <= 3;
     ds.FirmNames = cellstr(dataset.FirmNames);
     ds.K = settings.ConfidenceLevel;
@@ -163,28 +163,24 @@ function plot_idiosyncratic_averages(ds,id,smoothing_window)
     f = figure('Name','cross_sectional_idiosyncratic_averages','Units','normalized','Position',[100 100 0.85 0.85],'Tag',id);
 
     sub_1 = subplot(2,2,[1 3]);
-    plot(sub_1,ds.DatesNum,smooth_data(beta,smoothing_window),'Color',[0.000 0.447 0.741]);
+    plot(sub_1,ds.Dates,smooth_data(beta,smoothing_window),'Color',[0.000 0.447 0.741]);
     set(sub_1,'YLim',y_limits_beta);
     title(sub_1,ds.LabelsMeasures{1});
 
     sub_2 = subplot(2,2,2);
-    plot(sub_2,ds.DatesNum,smooth_data(averages(:,2),smoothing_window),'Color',[0.000 0.447 0.741]);
+    plot(sub_2,ds.Dates,smooth_data(averages(:,2),smoothing_window),'Color',[0.000 0.447 0.741]);
     set(sub_2,'YLim',y_limits_others);
     title(sub_2,ds.LabelsMeasures{2});
 
     sub_3 = subplot(2,2,4);
-    plot(sub_3,ds.DatesNum,smooth_data(averages(:,3),smoothing_window),'Color',[0.000 0.447 0.741]);
+    plot(sub_3,ds.Dates,smooth_data(averages(:,3),smoothing_window),'Color',[0.000 0.447 0.741]);
     set(sub_3,'YLim',y_limits_others,'YTick',get(sub_2,'YTick'),'YTickLabel',get(sub_2,'YTickLabel'),'YTickLabelMode',get(sub_2,'YTickLabelMode'),'YTickMode',get(sub_2,'YTickMode'));
     title(sub_3,ds.LabelsMeasures{3});
 
-    set([sub_1 sub_2 sub_3],'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set([sub_1 sub_2 sub_3],'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set([sub_1 sub_2 sub_3],'XGrid','on','YGrid','on');
 
-    if (ds.MonthlyTicks)
-        date_ticks([sub_1 sub_2 sub_3],'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks([sub_1 sub_2 sub_3],'x','yyyy','KeepLimits');
-    end
+    date_ticks([sub_1 sub_2 sub_3],ds.MonthlyTicks);
 
     figure_title(f,'Idiosyncratic Averages');
 
@@ -210,21 +206,17 @@ function plot_systemic_averages(ds,id,smoothing_window)
 
     for i = 1:6
         sub = subplot(3,2,subplot_offsets(i));
-        plot(sub,ds.DatesNum,smooth_data(ds.Averages(:,i+3),smoothing_window),'Color',[0.000 0.447 0.741]);
+        plot(sub,ds.Dates,smooth_data(ds.Averages(:,i+3),smoothing_window),'Color',[0.000 0.447 0.741]);
         set(sub,'YLim',y_limits(i,:));
         title(sub,ds.LabelsMeasures{i+3});
 
         subs(i) = sub;
     end
 
-    set(subs,'XLim',[ds.DatesNum(1) ds.DatesNum(end)],'XTickLabelRotation',45);
+    set(subs,'XLim',[ds.Dates(1) ds.Dates(end)],'XTickLabelRotation',45);
     set(subs,'XGrid','on','YGrid','on');
 
-    if (ds.MonthlyTicks)
-        date_ticks(subs,'x','mm/yyyy','KeepLimits','KeepTicks');
-    else
-        date_ticks(subs,'x','yyyy','KeepLimits');
-    end
+    date_ticks(subs,ds.MonthlyTicks);
 
     y_ticks = get(subs(1),'YTick');
     y_tick_labels = arrayfun(@(x)sprintf('%.2f',x),y_ticks,'UniformOutput',false);
@@ -403,12 +395,12 @@ function plot_sequence_caviar(ds,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     ts = smooth_data(ds.CAViaR,smoothing_window);
 
-    data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n)); repmat({1:200},1,n); ds.CAViaRIRFM.'; ds.CAViaRIRMF.'];
+    data = [repmat({dates},1,n); mat2cell(ts,t,ones(1,n)); repmat({1:200},1,n); ds.CAViaRIRFM.'; ds.CAViaRIRMF.'];
 
     [~,index] = ismember('CAViaR',ds.LabelsMeasuresSimple);
     plots_title = cell(3,n);
@@ -416,7 +408,7 @@ function plot_sequence_caviar(ds,id,smoothing_window)
     plots_title(2,:) = repmat({'Impulse Response - Firm on Market Shock'},1,n);
     plots_title(3,:) = repmat({'Impulse Response - Market on Firm Shock'},1,n);
 
-    x_limits = {[dn(1) dn(end)] [1 200] [1 200]};
+    x_limits = {[dates(1) dates(end)] [1 200] [1 200]};
     y_limits = {plot_limits(ts,0.1) [] []};
 
     core = struct();
@@ -464,7 +456,7 @@ function plot_sequence_caviar(ds,id,smoothing_window)
         if (isempty(d))
             xd = [];
         else
-            xd = x_caviar(d) - 1;
+            xd = x_caviar(d) - days(1);
         end
 
         sub_1 = subs(1);
@@ -498,17 +490,17 @@ function plot_sequence_other(ds,target,id,smoothing_window)
 
     n = ds.N;
     t = ds.T;
-    dn = ds.DatesNum;
+    dates = ds.Dates;
     mt = ds.MonthlyTicks;
 
     ts = smooth_data(ds.(strrep(target,' ','')),smoothing_window);
 
-    data = [repmat({dn},1,n); mat2cell(ts,t,ones(1,n))];
+    data = [repmat({dates},1,n); mat2cell(ts,t,ones(1,n))];
 
     [~,index] = ismember(target,ds.LabelsMeasuresSimple);
     plots_title = repmat(ds.LabelsMeasures(index),1,n);
 
-    x_limits = [dn(1) dn(end)];
+    x_limits = [dates(1) dates(end)];
     y_limits = plot_limits(ts,0.1);
 
     core = struct();
@@ -552,7 +544,7 @@ function plot_sequence_other(ds,target,id,smoothing_window)
         if (isempty(d))
             xd = [];
         else
-            xd = x(d) - 1;
+            xd = x(d) - days(1);
         end
 
         sub_1 = subs(1);

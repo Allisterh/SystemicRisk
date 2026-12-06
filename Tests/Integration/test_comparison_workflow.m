@@ -121,6 +121,24 @@ function test_plot_persistence(test_case)
     verifyEqual(test_case,numel(tabs.Children),numel(result.MeasureLabels));
     verifyEmpty(test_case,get(tabs,'SelectionChangedFcn'));
     verifyFalse(test_case,isappdata(f,'Function'));
+    dates = dataset.Dates(result.ObservationIndices);
+
+    for i = 1:numel(result.MeasureLabels)
+        page = findall(tabs,'Type','uitab','Title',char(result.MeasureLabels(i)));
+        assertEqual(test_case,numel(page),1);
+        ax = findall(page,'Type','axes','Tag','SystemicRiskSequenceAxes1');
+        assertEqual(test_case,numel(ax),1);
+        verifyClass(test_case,ax.XAxis,'matlab.graphics.axis.decorator.DatetimeRuler');
+        verifyEqual(test_case,ax.XLim(:),dates([1 end]));
+        series = findobj(ax,'Type','line');
+        assertEqual(test_case,numel(series),1);
+        verifyEqual(test_case,series.XData(:),dates(:));
+        verifyNotEmpty(test_case,findobj(ax,'Type','area'));
+        tabs.SelectedTab = page;
+        drawnow();
+        verifyEqual(test_case,tabs.SelectedTab,page);
+    end
+
     clear cleanup_fig;
 
     files = expected(4:8);
